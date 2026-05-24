@@ -4,21 +4,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Enter Collection — CollectPro Employee</title>
-  <meta name="description" content="Enter daily collection amounts for store bills with automatic timestamp and live balance preview." />
+  <meta name="description" content="Enter daily collection amounts for store bills." />
   <link rel="stylesheet" href="../css/style.css" />
   <style>
-    .bill-select-card {
-      background: var(--bg-primary); border: 1px solid var(--border);
-      border-radius: var(--radius-md); padding: 14px 16px;
-      cursor: pointer; transition: var(--transition); margin-bottom: 10px;
-      display: flex; justify-content: space-between; align-items: center;
+    .store-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px; }
+    .store-tile {
+      background:var(--bg-card); border:1.5px solid var(--border);
+      border-radius:var(--radius-lg); padding:14px; cursor:pointer;
+      transition:var(--transition); text-align:left;
     }
-    .bill-select-card:hover, .bill-select-card.selected {
-      border-color: var(--accent); background: var(--accent-soft);
-    }
-    .bill-select-card.selected .bill-card-no { color: var(--accent); }
-    .bill-card-no   { font-weight: 700; color: var(--text-primary); }
-    .bill-card-info { font-size: .75rem; color: var(--text-muted); margin-top: 2px; }
+    .store-tile:hover { border-color:var(--accent); background:var(--accent-soft); transform:translateY(-2px); }
+    .store-tile.selected { border-color:var(--accent); background:var(--accent-soft); box-shadow:0 0 0 2px var(--accent)40; }
+    .store-tile-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px; }
+    .store-tile-name { font-weight:700; color:var(--text-primary); font-size:.875rem; line-height:1.3; }
+    .store-tile-code { font-size:.7rem; color:var(--text-muted); margin-top:2px; }
+    .store-tile-route { font-size:.75rem; color:var(--text-muted); margin-top:6px; }
+    .store-tile-pending { font-size:.75rem; color:var(--warning); font-weight:600; margin-top:4px; }
+    .type-badge { display:inline-block; padding:2px 6px; border-radius:4px; font-size:.65rem; font-weight:700; }
+    .type-KS { background:#3b82f620; color:#60a5fa; }
+    .type-GS { background:#22c55e20; color:#4ade80; }
+    .type-MS { background:#f59e0b20; color:#fbbf24; }
+    .type-SM { background:#8b5cf620; color:#a78bfa; }
+    .type-WS { background:#64748b20; color:#94a3b8; }
+    .no-stores-msg { grid-column:1/-1; text-align:center; padding:32px; color:var(--text-muted); }
   </style>
 </head>
 <body>
@@ -39,6 +47,10 @@
       <a href="collect.html" class="nav-item active">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         Enter Collection
+      </a>
+      <a href="bills.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
+        Add Bill
       </a>
       <div class="nav-section-label">Reports</div>
       <a href="report.html" class="nav-item">
@@ -68,45 +80,56 @@
       <span id="timestamp-display" class="text-sm text-muted"></span>
     </div>
 
-    <div class="page-content" style="max-width:700px;margin:0 auto">
+    <div class="page-content" style="max-width:800px;margin:0 auto">
       <div class="page-header">
         <h1>Enter Collection 💰</h1>
-        <p>Select a store and bill, then enter the collected amount.</p>
+        <p>Search or filter a store, select a bill, then enter the amount collected.</p>
       </div>
 
-      <!-- Step 1: Store -->
+      <!-- Step 1: Store Selection -->
       <div class="card mb-16">
         <div class="card-header"><span class="card-title">Step 1 — Select Store</span></div>
-        <div class="form-group" style="margin-bottom:0">
-          <select id="store-select" class="form-control" onchange="loadBills()">
-            <option value="">Choose a store...</option>
+
+        <!-- Search + Filters -->
+        <div class="flex gap-12 mb-16" style="flex-wrap:wrap">
+          <div class="search-wrapper" style="flex:3;min-width:180px">
+            <span class="search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+            <input id="store-search" type="search" class="form-control" placeholder="Search by name or Store ID..." oninput="filterCollectStores()" />
+          </div>
+          <select id="route-filter" class="form-control" style="flex:1.5;min-width:120px" onchange="filterCollectStores()">
+            <option value="">All Routes</option>
           </select>
+          <select id="type-filter" class="form-control" style="flex:1;min-width:100px" onchange="filterCollectStores()">
+            <option value="">All Types</option>
+            <option value="KS">KS</option>
+            <option value="GS">GS</option>
+            <option value="MS">MS</option>
+            <option value="SM">SM</option>
+            <option value="WS">WS</option>
+          </select>
+        </div>
+
+        <!-- Store Cards Grid -->
+        <div class="store-grid" id="store-grid">
+          <div class="loading-state" style="grid-column:1/-1"><span class="spinner"></span> Loading stores...</div>
         </div>
       </div>
 
-      <!-- Step 2: Bill -->
+      <!-- Step 2: Bill Selection -->
       <div class="card mb-16" id="bill-step" style="display:none">
-        <div class="card-header"><span class="card-title">Step 2 — Select Bill</span></div>
-        <div id="bills-list">
-          <div class="loading-state"><span class="spinner"></span></div>
+        <div class="card-header">
+          <span class="card-title">Step 2 — Select Bill</span>
+          <button class="btn btn-secondary btn-sm" onclick="clearStoreSelection()">← Change Store</button>
         </div>
+        <div id="bills-list"><div class="loading-state"><span class="spinner"></span></div></div>
       </div>
 
       <!-- Balance Preview -->
       <div class="mb-16" id="balance-section" style="display:none">
         <div class="balance-display">
-          <div class="balance-item">
-            <div class="balance-amount total" id="bal-total">₹0</div>
-            <div class="balance-label">Total Bill</div>
-          </div>
-          <div class="balance-item">
-            <div class="balance-amount paid" id="bal-paid">₹0</div>
-            <div class="balance-label">Already Paid</div>
-          </div>
-          <div class="balance-item">
-            <div class="balance-amount pending" id="bal-balance">₹0</div>
-            <div class="balance-label">Balance Due</div>
-          </div>
+          <div class="balance-item"><div class="balance-amount total" id="bal-total">₹0</div><div class="balance-label">Total Bill</div></div>
+          <div class="balance-item"><div class="balance-amount paid" id="bal-paid">₹0</div><div class="balance-label">Already Paid</div></div>
+          <div class="balance-item"><div class="balance-amount pending" id="bal-balance">₹0</div><div class="balance-label">Balance Due</div></div>
         </div>
       </div>
 
@@ -117,32 +140,24 @@
           <label class="form-label">Amount Collected *</label>
           <div class="input-group">
             <span class="input-prefix">₹</span>
-            <input id="amount-input" type="number" min="1" step="0.01" class="form-control"
-              placeholder="Enter amount..." oninput="previewBalance()" />
+            <input id="amount-input" type="number" min="1" step="0.01" class="form-control" placeholder="Enter amount..." oninput="previewBalance()" />
           </div>
           <div class="form-hint" id="max-hint"></div>
         </div>
-
-        <!-- Live preview -->
         <div id="preview-box" style="display:none;background:var(--bg-primary);border:1px solid var(--accent);border-radius:var(--radius-md);padding:14px;margin-bottom:16px">
           <div class="flex-between">
             <span class="text-sm">After this payment, balance will be:</span>
-            <span id="preview-balance" class="text-bold text-warning text-sm">—</span>
+            <span id="preview-balance" class="text-bold text-sm">—</span>
           </div>
         </div>
-
         <div class="form-group">
           <label class="form-label">Notes (optional)</label>
-          <input id="notes-input" type="text" class="form-control" placeholder="e.g. Partial payment, cheque, etc." />
+          <input id="notes-input" type="text" class="form-control" placeholder="e.g. Partial payment, cheque..." />
         </div>
-
-        <div style="background:var(--accent-soft);border:1px solid var(--accent);border-radius:var(--radius-md);padding:12px;margin-bottom:16px;font-size:.8125rem;color:var(--text-secondary)">
-          ⏰ <strong>Timestamp will be auto-recorded</strong> as <span id="current-time-preview"></span>
+        <div style="background:var(--accent-soft);border:1px solid var(--accent);border-radius:var(--radius-md);padding:12px;margin-bottom:16px;font-size:.8125rem">
+          ⏰ <strong>Timestamp auto-recorded:</strong> <span id="current-time-preview" class="text-muted"></span>
         </div>
-
-        <button class="btn btn-primary btn-full btn-lg" id="submit-btn" onclick="submitCollection()">
-          Submit Collection
-        </button>
+        <button class="btn btn-primary btn-full btn-lg" id="submit-btn" onclick="submitCollection()">Submit Collection</button>
       </div>
     </div>
   </main>
@@ -152,8 +167,7 @@
 <script src="../js/config.js"></script>
 <script src="../js/utils.js"></script>
 <script>
-  let currentUser, selectedBill = null;
-  let allBills = [];
+  let currentUser, allStores = [], storeStats = {}, selectedStoreId = null, selectedBill = null, allBills = [];
 
   (async () => {
     const profile = await requireAuth('employee');
@@ -161,39 +175,86 @@
     setupSidebar(profile);
     currentUser = await getUser();
 
-    // Update live clock
-    const updateClock = () => {
+    const tick = () => {
       const now = new Date().toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:true });
       document.getElementById('timestamp-display').textContent = now;
       document.getElementById('current-time-preview').textContent = now;
     };
-    updateClock();
-    setInterval(updateClock, 1000);
+    tick(); setInterval(tick, 1000);
 
-    // Load stores
-    const params = new URLSearchParams(window.location.search);
-    const preselect = params.get('store');
-
-    const { data: stores } = await _supabase.from('stores').select('id,name,route').eq('is_active', true).order('route,name');
-    const sel = document.getElementById('store-select');
-    (stores || []).forEach(s => {
-      const opt = document.createElement('option');
-      opt.value = s.id; opt.textContent = `${s.name} (${s.route})`;
-      if (s.id === preselect) opt.selected = true;
-      sel.appendChild(opt);
+    // Load stores + pending stats
+    const [storesRes, billsRes] = await Promise.all([
+      _supabase.from('stores').select('id,name,store_code,route,store_type,phone').eq('is_active', true).order('route,name'),
+      _supabase.from('bills').select('store_id,balance,status').neq('status', 'paid')
+    ]);
+    allStores = storesRes.data || [];
+    (billsRes.data || []).forEach(b => {
+      if (!storeStats[b.store_id]) storeStats[b.store_id] = { count: 0, balance: 0 };
+      storeStats[b.store_id].count++;
+      storeStats[b.store_id].balance += (b.balance || 0);
     });
-    if (preselect) await loadBills();
+
+    // Populate route filter
+    const routes = [...new Set(allStores.map(s => s.route))].sort();
+    const sel = document.getElementById('route-filter');
+    routes.forEach(r => { const o = document.createElement('option'); o.value = r; o.textContent = r; sel.appendChild(o); });
+
+    // Pre-select store from query param
+    const preselect = new URLSearchParams(window.location.search).get('store');
+    renderCollectStores(allStores, preselect);
+    if (preselect) selectStoreForCollection(preselect);
   })();
 
-  async function loadBills() {
-    selectedBill = null;
-    document.getElementById('bill-step').style.display = 'block';
-    document.getElementById('balance-section').style.display = 'none';
-    document.getElementById('amount-step').style.display = 'none';
-    document.getElementById('bills-list').innerHTML = '<div class="loading-state"><span class="spinner"></span></div>';
+  function typeBadge(t) {
+    return t ? `<span class="type-badge type-${t}">${t}</span>` : '';
+  }
 
-    const storeId = document.getElementById('store-select').value;
-    if (!storeId) { document.getElementById('bill-step').style.display = 'none'; return; }
+  function renderCollectStores(stores, highlightId) {
+    const grid = document.getElementById('store-grid');
+    if (!stores.length) {
+      grid.innerHTML = '<div class="no-stores-msg">🔍 No stores match your search</div>';
+      return;
+    }
+    grid.innerHTML = stores.map(s => {
+      const stats   = storeStats[s.id];
+      const isSelected = s.id === selectedStoreId;
+      return `
+        <button class="store-tile ${isSelected ? 'selected' : ''}" id="tile-${s.id}" onclick="selectStoreForCollection('${s.id}')">
+          <div class="store-tile-top">
+            <span class="store-tile-name">${s.name}</span>
+            ${typeBadge(s.store_type)}
+          </div>
+          <div class="store-tile-code"># ${s.store_code || '—'}</div>
+          <div class="store-tile-route">📍 ${s.route}</div>
+          ${stats
+            ? `<div class="store-tile-pending">⚠ ${stats.count} bill${stats.count > 1 ? 's' : ''} · ${fmt(stats.balance)}</div>`
+            : `<div style="font-size:.72rem;color:var(--success);margin-top:4px">✓ All clear</div>`}
+        </button>`;
+    }).join('');
+  }
+
+  function filterCollectStores() {
+    const q  = document.getElementById('store-search').value.toLowerCase();
+    const r  = document.getElementById('route-filter').value;
+    const tp = document.getElementById('type-filter').value;
+    renderCollectStores(allStores.filter(s =>
+      (!q  || s.name.toLowerCase().includes(q) || (s.store_code||'').toLowerCase().includes(q)) &&
+      (!r  || s.route === r) &&
+      (!tp || s.store_type === tp)
+    ));
+  }
+
+  async function selectStoreForCollection(storeId) {
+    selectedStoreId = storeId;
+    selectedBill    = null;
+    document.querySelectorAll('.store-tile').forEach(t => t.classList.remove('selected'));
+    document.getElementById('tile-' + storeId)?.classList.add('selected');
+
+    document.getElementById('bill-step').style.display    = 'block';
+    document.getElementById('balance-section').style.display = 'none';
+    document.getElementById('amount-step').style.display  = 'none';
+    document.getElementById('bills-list').innerHTML = '<div class="loading-state"><span class="spinner"></span></div>';
+    document.getElementById('bill-step').scrollIntoView({ behavior:'smooth', block:'nearest' });
 
     const { data } = await _supabase.from('bills').select('*').eq('store_id', storeId).neq('status','paid').order('bill_date');
     allBills = data || [];
@@ -212,16 +273,23 @@
       </div>`).join('');
   }
 
+  function clearStoreSelection() {
+    selectedStoreId = null;
+    selectedBill    = null;
+    document.querySelectorAll('.store-tile').forEach(t => t.classList.remove('selected'));
+    document.getElementById('bill-step').style.display    = 'none';
+    document.getElementById('balance-section').style.display = 'none';
+    document.getElementById('amount-step').style.display  = 'none';
+  }
+
   function selectBill(id) {
     selectedBill = allBills.find(b => b.id === id);
     document.querySelectorAll('.bill-select-card').forEach(el => el.classList.remove('selected'));
     document.getElementById('bill-card-' + id)?.classList.add('selected');
-
     document.getElementById('bal-total').textContent   = fmt(selectedBill.total_amount);
     document.getElementById('bal-paid').textContent    = fmt(selectedBill.paid_amount);
     document.getElementById('bal-balance').textContent = fmt(selectedBill.balance);
     document.getElementById('balance-section').style.display = 'block';
-
     document.getElementById('max-hint').textContent = `Maximum: ${fmt(selectedBill.balance)}`;
     document.getElementById('amount-step').style.display = 'block';
     document.getElementById('amount-input').value = '';
@@ -243,35 +311,35 @@
     if (!selectedBill) { showToast('Please select a bill first', 'warning'); return; }
     const amount = parseFloat(document.getElementById('amount-input').value);
     const notes  = document.getElementById('notes-input').value.trim();
-
-    if (!amount || amount <= 0) { showToast('Please enter a valid amount', 'warning'); return; }
-    if (amount > selectedBill.balance) { showToast(`Amount cannot exceed balance of ${fmt(selectedBill.balance)}`, 'error'); return; }
+    if (!amount || amount <= 0)            { showToast('Please enter a valid amount', 'warning'); return; }
+    if (amount > selectedBill.balance + 0.01) { showToast(`Amount cannot exceed balance of ${fmt(selectedBill.balance)}`, 'error'); return; }
 
     const btn = document.getElementById('submit-btn');
     btnLoading(btn, true, 'Submit Collection');
 
     const { error } = await _supabase.from('collections').insert({
-      bill_id: selectedBill.id,
-      store_id: selectedBill.store_id,
-      employee_id: currentUser.id,
-      amount_collected: amount,
-      notes
+      bill_id: selectedBill.id, store_id: selectedStoreId,
+      employee_id: currentUser.id, amount_collected: amount, notes
     });
-
     btnLoading(btn, false, 'Submit Collection');
-    if (error) { showToast('Failed: ' + error.message, 'error'); return; }
 
-    showToast(`✅ ${fmt(amount)} collected successfully!`, 'success');
+    if (error) { showToast('Failed: ' + error.message, 'error'); return; }
+    showToast(`✅ ${fmt(amount)} collected!`, 'success');
     document.getElementById('amount-input').value = '';
     document.getElementById('notes-input').value  = '';
 
-    // Reload bills to show updated balance
+    // Reload bills for this store
     setTimeout(async () => {
-      await loadBills();
+      // Update stats
+      if (storeStats[selectedStoreId]) {
+        storeStats[selectedStoreId].balance -= amount;
+        if (storeStats[selectedStoreId].balance <= 0) delete storeStats[selectedStoreId];
+      }
+      await selectStoreForCollection(selectedStoreId);
       document.getElementById('balance-section').style.display = 'none';
       document.getElementById('amount-step').style.display = 'none';
       selectedBill = null;
-    }, 800);
+    }, 700);
   }
 </script>
 </body>

@@ -89,16 +89,29 @@
         <div class="table-wrapper">
           <table>
             <thead>
-              <tr><th>Store</th><th>Bill No</th><th>Bill Date</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th></tr>
+              <tr><th>Store</th><th>Bill No</th><th>Bill Date</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th class="no-print">History</th></tr>
             </thead>
             <tbody id="outstanding-body">
-              <tr><td colspan="7" class="table-empty"><span class="empty-icon">⏳</span><p>Loading...</p></td></tr>
+              <tr><td colspan="8" class="table-empty"><span class="empty-icon">⏳</span><p>Loading...</p></td></tr>
             </tbody>
           </table>
         </div>
       </div>
     </div>
   </main>
+</div>
+
+<!-- History Modal -->
+<div class="modal-overlay" id="history-modal" style="display:none" onclick="if(event.target===this)closeModal('history-modal')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="history-title">Payment History</h3>
+      <button class="modal-close" onclick="closeModal('history-modal')">✕</button>
+    </div>
+    <div class="modal-body" id="history-body">
+      <div class="loading-state"><span class="spinner"></span> Loading...</div>
+    </div>
+  </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -188,7 +201,47 @@ async function loadOutstanding() {
       <td class="text-success">${fmt(b.paid_amount)}</td>
       <td class="text-warning text-bold">${fmt(b.balance)}</td>
       <td>${statusBadge(b.status)}</td>
+      <td class="no-print"><button class="btn btn-sm btn-secondary" onclick="showHistory('${b.id}','${b.bill_no}')">History</button></td>
     </tr>`).join('');
+}
+
+async function showHistory(billId, billNo) {
+  document.getElementById('history-title').textContent = `Payment History — Bill ${billNo}`;
+  document.getElementById('history-body').innerHTML = '<div class="loading-state"><span class="spinner"></span> Loading...</div>';
+  openModal('history-modal');
+
+  const [billRes, colRes] = await Promise.all([
+    _supabase.from('bills').select('total_amount,paid_amount,balance,status').eq('id', billId).single(),
+    _supabase.from('collections').select('amount_collected, collected_at, notes, profiles(name)').eq('bill_id', billId).order('collected_at')
+  ]);
+
+  const b = billRes.data;
+  const cols = colRes.data || [];
+  let html = `<div class="balance-display mb-16">
+    <div class="balance-item"><div class="balance-amount total">${fmt(b?.total_amount)}</div><div class="balance-label">Total Bill</div></div>
+    <div class="balance-item"><div class="balance-amount paid">${fmt(b?.paid_amount)}</div><div class="balance-label">Paid</div></div>
+    <div class="balance-item"><div class="balance-amount pending">${fmt(b?.balance)}</div><div class="balance-label">Balance</div></div>
+  </div>`;
+
+  if (!cols.length) {
+    html += '<div class="table-empty"><span class="empty-icon">📭</span><p>No payments yet</p></div>';
+  } else {
+    let running = 0;
+    html += '<div class="timeline">' + cols.map(c => {
+      running += c.amount_collected;
+      return `<div class="timeline-item">
+        <div class="timeline-date">${fmtDateTime(c.collected_at)} · ${c.profiles?.name||'—'}</div>
+        <div class="timeline-content">
+          <div class="flex-between">
+            <span class="timeline-amount">+${fmt(c.amount_collected)}</span>
+            <span class="text-muted text-sm">Remaining: ${fmt((b?.total_amount||0) - running)}</span>
+          </div>
+          ${c.notes ? `<div class="text-xs text-muted mt-4">${c.notes}</div>` : ''}
+        </div>
+      </div>`;
+    }).join('') + '</div>';
+  }
+  document.getElementById('history-body').innerHTML = html;
 }
 </script>
 </body>

@@ -34,6 +34,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         Enter Collection
       </a>
+      <a href="bills.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
+        Add Bill
+      </a>
       <div class="nav-section-label">Reports</div>
       <a href="report.html" class="nav-item active">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
@@ -104,6 +108,19 @@
   </main>
 </div>
 
+<!-- History Modal -->
+<div class="modal-overlay" id="history-modal" style="display:none" onclick="if(event.target===this)closeModal('history-modal')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="history-title">Payment History</h3>
+      <button class="modal-close" onclick="closeModal('history-modal')">✕</button>
+    </div>
+    <div class="modal-body" id="history-body">
+      <div class="loading-state"><span class="spinner"></span> Loading...</div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../js/config.js"></script>
 <script src="../js/utils.js"></script>
@@ -131,7 +148,7 @@
 
     const { data } = await _supabase
       .from('collections')
-      .select('amount_collected, collected_at, notes, stores(name), bills(bill_no, total_amount, balance, status)')
+      .select('bill_id, amount_collected, collected_at, notes, stores(name), bills(bill_no, total_amount, balance, status)')
       .eq('employee_id', currentUserId)
       .gte('collected_at', date + 'T00:00:00.000Z')
       .lte('collected_at', date + 'T23:59:59.999Z')
@@ -156,7 +173,7 @@
       <div class="table-wrapper">
         <table>
           <thead>
-            <tr><th>#</th><th>Time</th><th>Store</th><th>Bill No</th><th>Collected</th><th>Bill Balance</th><th>Status</th><th class="no-print">Notes</th></tr>
+            <tr><th>#</th><th>Time</th><th>Store</th><th>Bill No</th><th>Collected</th><th>Bill Balance</th><th>Status</th><th class="no-print">History</th></tr>
           </thead>
           <tbody>
             ${cols.map((c, i) => `
@@ -168,7 +185,7 @@
                 <td class="text-success text-bold">${fmt(c.amount_collected)}</td>
                 <td class="${(c.bills?.balance||0) > 0 ? 'text-warning' : 'text-success'}">${fmt(c.bills?.balance)}</td>
                 <td>${statusBadge(c.bills?.status)}</td>
-                <td class="text-muted no-print">${c.notes||'—'}</td>
+                <td class="no-print"><button class="btn btn-sm btn-secondary" onclick="showHistory('${c.bill_id}','${c.bills?.bill_no||'?'}')" >History</button></td>
               </tr>`).join('')}
             <tr style="background:var(--bg-hover)">
               <td colspan="4" style="font-weight:700;color:var(--text-primary)">TOTAL</td>
@@ -178,6 +195,37 @@
           </tbody>
         </table>
       </div>`;
+  }
+
+  async function showHistory(billId, billNo) {
+    document.getElementById('history-title').textContent = `Payment History — Bill ${billNo}`;
+    document.getElementById('history-body').innerHTML = '<div class="loading-state"><span class="spinner"></span> Loading...</div>';
+    openModal('history-modal');
+    const [billRes, colRes] = await Promise.all([
+      _supabase.from('bills').select('total_amount,paid_amount,balance,status').eq('id', billId).single(),
+      _supabase.from('collections').select('amount_collected,collected_at,notes,profiles(name)').eq('bill_id', billId).order('collected_at')
+    ]);
+    const b = billRes.data; const cols = colRes.data || [];
+    let html = `<div class="balance-display mb-16">
+      <div class="balance-item"><div class="balance-amount total">${fmt(b?.total_amount)}</div><div class="balance-label">Total</div></div>
+      <div class="balance-item"><div class="balance-amount paid">${fmt(b?.paid_amount)}</div><div class="balance-label">Paid</div></div>
+      <div class="balance-item"><div class="balance-amount pending">${fmt(b?.balance)}</div><div class="balance-label">Balance</div></div>
+    </div>`;
+    if (!cols.length) { html += '<div class="table-empty"><span class="empty-icon">📭</span><p>No payments yet</p></div>'; }
+    else {
+      let running = 0;
+      html += '<div class="timeline">' + cols.map(c => {
+        running += c.amount_collected;
+        return `<div class="timeline-item">
+          <div class="timeline-date">${fmtDateTime(c.collected_at)} · ${c.profiles?.name||'—'}</div>
+          <div class="timeline-content"><div class="flex-between">
+            <span class="timeline-amount">+${fmt(c.amount_collected)}</span>
+            <span class="text-muted text-sm">Remaining: ${fmt((b?.total_amount||0)-running)}</span>
+          </div>${c.notes?`<div class="text-xs text-muted mt-4">${c.notes}</div>`:''}</div>
+        </div>`;
+      }).join('') + '</div>';
+    }
+    document.getElementById('history-body').innerHTML = html;
   }
 </script>
 </body>

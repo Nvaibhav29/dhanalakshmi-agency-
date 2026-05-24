@@ -4,14 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Stores — CollectPro Owner</title>
-  <meta name="description" content="Manage distributor stores — add, view, and organize by route." />
+  <meta name="description" content="Manage distributor stores — add, view, and organize by route and type." />
   <link rel="stylesheet" href="../css/style.css" />
+  <style>
+    .type-badge { display:inline-block; padding:2px 8px; border-radius:4px; font-size:.7rem; font-weight:700; letter-spacing:.04em; }
+    .type-KS { background:#3b82f620; color:#60a5fa; border:1px solid #3b82f640; }
+    .type-GS { background:#22c55e20; color:#4ade80; border:1px solid #22c55e40; }
+    .type-MS { background:#f59e0b20; color:#fbbf24; border:1px solid #f59e0b40; }
+    .type-SM { background:#8b5cf620; color:#a78bfa; border:1px solid #8b5cf640; }
+    .type-WS { background:#64748b20; color:#94a3b8; border:1px solid #64748b40; }
+  </style>
 </head>
 <body>
 <div class="overlay" id="overlay"></div>
 <div class="app-layout">
 
-  <!-- Sidebar -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-logo">
       <div class="logo-icon">🏪</div>
@@ -49,7 +56,6 @@
     </div>
   </aside>
 
-  <!-- Main -->
   <main class="main-content">
     <div class="topbar">
       <div class="flex-center gap-12">
@@ -58,44 +64,52 @@
         </button>
         <span class="topbar-title">Stores</span>
       </div>
-      <button class="btn btn-primary btn-sm" onclick="openModal('add-store-modal')">
-        + Add Store
-      </button>
+      <button class="btn btn-primary btn-sm" onclick="openModal('add-store-modal')">+ Add Store</button>
     </div>
 
     <div class="page-content">
       <div class="page-header">
         <h1>Store Management</h1>
-        <p>Add and manage all your distributor stores by route.</p>
+        <p>Add and manage all distributor stores by route and type.</p>
       </div>
 
       <!-- Filters -->
       <div class="flex-between mb-16 gap-12" style="flex-wrap:wrap">
-        <div class="search-wrapper" style="flex:1;min-width:200px;max-width:320px">
-          <span class="search-icon">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          </span>
-          <input id="search-input" type="search" class="form-control" placeholder="Search stores..." oninput="filterStores()" />
+        <div class="search-wrapper" style="flex:2;min-width:200px;max-width:320px">
+          <span class="search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+          <input id="search-input" type="search" class="form-control" placeholder="Search by name, code..." oninput="filterStores()" />
         </div>
-        <select id="route-filter" class="form-control" style="width:auto;min-width:150px" onchange="filterStores()">
-          <option value="">All Routes</option>
-        </select>
+        <div class="flex-center gap-12">
+          <select id="route-filter" class="form-control" style="width:auto;min-width:140px" onchange="filterStores()">
+            <option value="">All Routes</option>
+          </select>
+          <select id="type-filter" class="form-control" style="width:auto" onchange="filterStores()">
+            <option value="">All Types</option>
+            <option value="KS">KS</option>
+            <option value="GS">GS</option>
+            <option value="MS">MS</option>
+            <option value="SM">SM</option>
+            <option value="WS">WS</option>
+          </select>
+        </div>
       </div>
 
       <div class="table-wrapper">
-        <table id="stores-table">
+        <table>
           <thead>
             <tr>
               <th>#</th>
               <th>Store Name</th>
+              <th>Store ID</th>
+              <th>Type</th>
               <th>Route</th>
               <th>Phone</th>
-              <th>Address</th>
+              <th>GST No</th>
               <th>Added</th>
             </tr>
           </thead>
           <tbody id="stores-body">
-            <tr><td colspan="6" class="table-empty"><span class="empty-icon">⏳</span><p>Loading stores...</p></td></tr>
+            <tr><td colspan="8" class="table-empty"><span class="empty-icon">⏳</span><p>Loading stores...</p></td></tr>
           </tbody>
         </table>
       </div>
@@ -105,16 +119,22 @@
 
 <!-- Add Store Modal -->
 <div class="modal-overlay" id="add-store-modal" style="display:none" onclick="if(event.target===this)closeModal('add-store-modal')">
-  <div class="modal">
+  <div class="modal" style="max-width:560px">
     <div class="modal-header">
       <h3>Add New Store</h3>
       <button class="modal-close" onclick="closeModal('add-store-modal')">✕</button>
     </div>
     <div class="modal-body">
       <form id="store-form">
-        <div class="form-group">
-          <label class="form-label">Store Name *</label>
-          <input id="s-name" type="text" class="form-control" placeholder="e.g. Sri Ganesh Store" required />
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Store Name *</label>
+            <input id="s-name" type="text" class="form-control" placeholder="e.g. Sri Ganesh Stores" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Store ID *</label>
+            <input id="s-code" type="text" class="form-control" placeholder="e.g. S001" required />
+          </div>
         </div>
         <div class="form-row">
           <div class="form-group">
@@ -122,13 +142,26 @@
             <input id="s-route" type="text" class="form-control" placeholder="e.g. Route A, Madiwala" required />
           </div>
           <div class="form-group">
+            <label class="form-label">Store Type *</label>
+            <select id="s-type" class="form-control" required>
+              <option value="">Select type...</option>
+              <option value="KS">KS — Kirana Store</option>
+              <option value="GS">GS — General Store</option>
+              <option value="MS">MS — Medical Store</option>
+              <option value="SM">SM — Supermarket</option>
+              <option value="WS">WS — Wholesale Store</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
             <label class="form-label">Phone</label>
             <input id="s-phone" type="tel" class="form-control" placeholder="9876543210" />
           </div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Address</label>
-          <input id="s-address" type="text" class="form-control" placeholder="Street, Area, City" />
+          <div class="form-group">
+            <label class="form-label">GST No</label>
+            <input id="s-gst" type="text" class="form-control" placeholder="29XXXXX1234Z1ZX" />
+          </div>
         </div>
       </form>
     </div>
@@ -152,61 +185,72 @@
     await loadStores();
   })();
 
-  async function loadStores() {
-    const { data, error } = await _supabase.from('stores').select('*').order('created_at', { ascending: false });
-    if (error) { showToast('Failed to load stores', 'error'); return; }
-    allStores = data || [];
-    populateRouteFilter();
-    renderStores(allStores);
+  function typeBadge(t) {
+    return t ? `<span class="type-badge type-${t}">${t}</span>` : '<span class="text-muted">—</span>';
   }
 
-  function populateRouteFilter() {
+  async function loadStores() {
+    const { data } = await _supabase.from('stores').select('*').order('created_at', { ascending: false });
+    allStores = data || [];
     const routes = [...new Set(allStores.map(s => s.route))].sort();
     const sel = document.getElementById('route-filter');
     sel.innerHTML = '<option value="">All Routes</option>' + routes.map(r => `<option value="${r}">${r}</option>`).join('');
+    renderStores(allStores);
   }
 
   function renderStores(stores) {
     const tbody = document.getElementById('stores-body');
     if (!stores.length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="table-empty"><span class="empty-icon">🏪</span><p>No stores found. Add your first store!</p></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="table-empty"><span class="empty-icon">🏪</span><p>No stores found. Add your first store!</p></td></tr>`;
       return;
     }
     tbody.innerHTML = stores.map((s, i) => `
       <tr>
         <td class="text-muted">${i + 1}</td>
         <td><span style="font-weight:600;color:var(--text-primary)">${s.name}</span></td>
+        <td><code style="background:var(--bg-hover);padding:2px 6px;border-radius:4px;font-size:.8rem;color:var(--accent)">${s.store_code || '—'}</code></td>
+        <td>${typeBadge(s.store_type)}</td>
         <td><span class="badge badge-info">${s.route}</span></td>
         <td>${s.phone || '<span class="text-muted">—</span>'}</td>
-        <td class="text-muted" style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.address || '—'}</td>
+        <td class="text-muted" style="font-size:.8rem">${s.gst_no || '—'}</td>
         <td class="text-muted">${fmtDate(s.created_at)}</td>
       </tr>`).join('');
   }
 
   function filterStores() {
-    const q = document.getElementById('search-input').value.toLowerCase();
-    const r = document.getElementById('route-filter').value;
+    const q  = document.getElementById('search-input').value.toLowerCase();
+    const r  = document.getElementById('route-filter').value;
+    const tp = document.getElementById('type-filter').value;
     renderStores(allStores.filter(s =>
-      (!q || s.name.toLowerCase().includes(q) || s.address?.toLowerCase().includes(q)) &&
-      (!r || s.route === r)
+      (!q  || s.name.toLowerCase().includes(q) || (s.store_code||'').toLowerCase().includes(q)) &&
+      (!r  || s.route === r) &&
+      (!tp || s.store_type === tp)
     ));
   }
 
   async function saveStore() {
-    const name    = document.getElementById('s-name').value.trim();
-    const route   = document.getElementById('s-route').value.trim();
-    const phone   = document.getElementById('s-phone').value.trim();
-    const address = document.getElementById('s-address').value.trim();
-    if (!name || !route) { showToast('Store name and route are required', 'warning'); return; }
+    const name       = document.getElementById('s-name').value.trim();
+    const store_code = document.getElementById('s-code').value.trim();
+    const route      = document.getElementById('s-route').value.trim();
+    const store_type = document.getElementById('s-type').value;
+    const phone      = document.getElementById('s-phone').value.trim();
+    const gst_no     = document.getElementById('s-gst').value.trim();
+
+    if (!name || !store_code || !route || !store_type) {
+      showToast('Store Name, Store ID, Route and Type are required', 'warning'); return;
+    }
 
     const btn = document.getElementById('store-save-btn');
     btnLoading(btn, true, 'Save Store');
 
-    const { error } = await _supabase.from('stores').insert({ name, route, phone, address });
+    const { error } = await _supabase.from('stores').insert({ name, store_code, route, store_type, phone, gst_no });
     btnLoading(btn, false, 'Save Store');
 
-    if (error) { showToast('Failed to save store: ' + error.message, 'error'); return; }
-    showToast(`Store "${name}" added successfully!`, 'success');
+    if (error) {
+      showToast(error.message.includes('unique') ? `Store ID "${store_code}" already exists!` : error.message, 'error');
+      return;
+    }
+    showToast(`Store "${name}" added!`, 'success');
     closeModal('add-store-modal');
     document.getElementById('store-form').reset();
     await loadStores();
