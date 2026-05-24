@@ -69,31 +69,38 @@
       const email    = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
 
-      const { data, error } = await _supabase.auth.signInWithPassword({ email, password });
+      try {
+        const { data, error } = await _supabase.auth.signInWithPassword({ email, password });
 
-      if (error) {
-        errEl.textContent = error.message === 'Invalid login credentials'
-          ? 'Invalid email or password. Please try again.'
-          : error.message;
+        if (error) {
+          errEl.textContent = error.message === 'Invalid login credentials'
+            ? 'Invalid email or password. Please try again.'
+            : error.message;
+          errEl.style.display = 'block';
+          btnLoading(btn, false, 'Sign In');
+          return;
+        }
+
+        // Get profile to check role
+        const profile = await getUserProfile();
+        if (!profile) {
+          errEl.textContent = 'Account setup incomplete. Please contact the admin.';
+          errEl.style.display = 'block';
+          await _supabase.auth.signOut();
+          btnLoading(btn, false, 'Sign In');
+          return;
+        }
+
+        showToast(`Welcome back, ${profile.name}!`, 'success');
+        setTimeout(() => {
+          window.location.href = profile.role === 'owner' ? 'owner/dashboard.html' : 'employee/dashboard.html';
+        }, 600);
+
+      } catch (err) {
+        errEl.textContent = 'Connection failed. Check your internet or Supabase config. (' + err.message + ')';
         errEl.style.display = 'block';
         btnLoading(btn, false, 'Sign In');
-        return;
       }
-
-      // Get profile to check role
-      const profile = await getUserProfile();
-      if (!profile) {
-        errEl.textContent = 'Account setup incomplete. Contact admin.';
-        errEl.style.display = 'block';
-        await _supabase.auth.signOut();
-        btnLoading(btn, false, 'Sign In');
-        return;
-      }
-
-      showToast(`Welcome back, ${profile.name}!`, 'success');
-      setTimeout(() => {
-        window.location.href = profile.role === 'owner' ? 'owner/dashboard.html' : 'employee/dashboard.html';
-      }, 600);
     });
   </script>
 </body>
