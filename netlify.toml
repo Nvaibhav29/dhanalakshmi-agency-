@@ -1,9 +1,6 @@
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
-  force = false
-  conditions = {Role = []}
+[build]
+  publish = "."
+  command = ""
 
 [[headers]]
   for = "/*"
