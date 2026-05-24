@@ -267,22 +267,20 @@
     const btn = document.getElementById('confirm-delete-btn');
     btnLoading(btn, true, 'Deleting...');
 
-    // Check if store has any bills
-    const { count } = await _supabase.from('bills').select('id', { count: 'exact', head: true }).eq('store_id', pendingDeleteId);
+    // Cascade delete: collections → bills → store
+    const { data: bills } = await _supabase.from('bills').select('id').eq('store_id', pendingDeleteId);
+    const billIds = (bills || []).map(b => b.id);
 
-    let error;
-    if (count > 0) {
-      // Has bills — soft delete (deactivate)
-      ({ error } = await _supabase.from('stores').update({ is_active: false }).eq('id', pendingDeleteId));
-      if (!error) showToast('Store deactivated (has existing bills — hidden from lists)', 'warning');
-    } else {
-      // No bills — hard delete
-      ({ error } = await _supabase.from('stores').delete().eq('id', pendingDeleteId));
-      if (!error) showToast('Store permanently deleted', 'success');
+    if (billIds.length) {
+      await _supabase.from('collections').delete().in('bill_id', billIds);
+      await _supabase.from('bills').delete().eq('store_id', pendingDeleteId);
     }
 
+    const { error } = await _supabase.from('stores').delete().eq('id', pendingDeleteId);
     btnLoading(btn, false, 'Yes, Delete');
+
     if (error) { showToast('Delete failed: ' + error.message, 'error'); return; }
+    showToast('Store deleted successfully', 'success');
     closeModal('delete-modal');
     pendingDeleteId = null;
     await loadStores();
