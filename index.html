@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Distributor Collection System</title>
+  <meta name="description" content="Secure login for owner and employee access to the Distributor Collection Management System." />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="login-page">
+    <div class="login-bg"></div>
+    <div class="login-card">
+      <div class="login-logo">
+        <div class="login-logo-icon">🏪</div>
+        <div>
+          <h1>CollectPro</h1>
+          <p>Distributor Collection System</p>
+        </div>
+      </div>
+
+      <h2 class="login-heading">Welcome back</h2>
+      <p class="login-subheading">Sign in to your account to continue</p>
+
+      <div class="login-error" id="login-error"></div>
+
+      <form id="login-form">
+        <div class="form-group">
+          <label class="form-label" for="email">Email Address</label>
+          <input id="email" type="email" class="form-control" placeholder="you@example.com" required autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <input id="password" type="password" class="form-control" placeholder="Enter your password" required autocomplete="current-password" />
+        </div>
+        <button type="submit" id="login-btn" class="btn btn-primary btn-full btn-lg" style="margin-top:8px">
+          Sign In
+        </button>
+      </form>
+
+      <p class="text-center text-xs text-muted" style="margin-top:24px">
+        Secured with Supabase Auth · CollectPro v1.0
+      </p>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script>
+    // Redirect already-logged-in users
+    (async () => {
+      const session = await getSession();
+      if (session) {
+        const profile = await getUserProfile();
+        if (profile) {
+          window.location.href = profile.role === 'owner' ? 'owner/dashboard.html' : 'employee/dashboard.html';
+        }
+      }
+    })();
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('login-btn');
+      const errEl = document.getElementById('login-error');
+      errEl.style.display = 'none';
+      btnLoading(btn, true, 'Sign In');
+
+      const email    = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+
+      const { data, error } = await _supabase.auth.signInWithPassword({ email, password });
+
+      if (error) {
+        errEl.textContent = error.message === 'Invalid login credentials'
+          ? 'Invalid email or password. Please try again.'
+          : error.message;
+        errEl.style.display = 'block';
+        btnLoading(btn, false, 'Sign In');
+        return;
+      }
+
+      // Get profile to check role
+      const profile = await getUserProfile();
+      if (!profile) {
+        errEl.textContent = 'Account setup incomplete. Contact admin.';
+        errEl.style.display = 'block';
+        await _supabase.auth.signOut();
+        btnLoading(btn, false, 'Sign In');
+        return;
+      }
+
+      showToast(`Welcome back, ${profile.name}!`, 'success');
+      setTimeout(() => {
+        window.location.href = profile.role === 'owner' ? 'owner/dashboard.html' : 'employee/dashboard.html';
+      }, 600);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bills — CollectPro Owner</title>
+  <meta name="description" content="Add and manage distributor bills. Track outstanding balances and payment status." />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+<div class="overlay" id="overlay"></div>
+<div class="app-layout">
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏪</div>
+      <div><div class="logo-text-main">CollectPro</div><div class="logo-text-sub">Owner Panel</div></div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Overview</div>
+      <a href="dashboard.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+      <div class="nav-section-label">Manage</div>
+      <a href="stores.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        Stores
+      </a>
+      <a href="bills.html" class="nav-item active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Bills
+      </a>
+      <div class="nav-section-label">Reports</div>
+      <a href="reports.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Reports
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-avatar" id="user-avatar">O</div>
+        <div class="user-info"><div class="user-name" id="user-name">Owner</div><div class="user-role" id="user-role">Owner</div></div>
+        <button class="logout-btn" id="logout-btn" title="Sign out">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main-content">
+    <div class="topbar">
+      <div class="flex-center gap-12">
+        <button class="hamburger" id="hamburger">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">Bills</span>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="openModal('add-bill-modal')">+ Add Bill</button>
+    </div>
+
+    <div class="page-content">
+      <div class="page-header">
+        <h1>Bill Management</h1>
+        <p>Create and track all distributor bills with live balance status.</p>
+      </div>
+
+      <!-- Filters -->
+      <div class="flex-between mb-16 gap-12" style="flex-wrap:wrap">
+        <div class="search-wrapper" style="flex:1;min-width:200px;max-width:300px">
+          <span class="search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+          <input id="search-input" type="search" class="form-control" placeholder="Search bill no or store..." oninput="filterBills()" />
+        </div>
+        <div class="flex-center gap-12">
+          <select id="status-filter" class="form-control" style="width:auto" onchange="filterBills()">
+            <option value="">All Status</option>
+            <option value="pending">Pending</option>
+            <option value="partial">Partial</option>
+            <option value="paid">Paid</option>
+          </select>
+          <select id="store-filter" class="form-control" style="width:auto;min-width:150px" onchange="filterBills()">
+            <option value="">All Stores</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Bill No</th>
+              <th>Store</th>
+              <th>Date</th>
+              <th>Total</th>
+              <th>Paid</th>
+              <th>Balance</th>
+              <th>Status</th>
+              <th>History</th>
+            </tr>
+          </thead>
+          <tbody id="bills-body">
+            <tr><td colspan="8" class="table-empty"><span class="empty-icon">⏳</span><p>Loading bills...</p></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Add Bill Modal -->
+<div class="modal-overlay" id="add-bill-modal" style="display:none" onclick="if(event.target===this)closeModal('add-bill-modal')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Add New Bill</h3>
+      <button class="modal-close" onclick="closeModal('add-bill-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <form id="bill-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Bill Number *</label>
+            <input id="b-billno" type="text" class="form-control" placeholder="e.g. B102" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Bill Date *</label>
+            <input id="b-date" type="date" class="form-control" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Store *</label>
+          <select id="b-store" class="form-control" required>
+            <option value="">Select store...</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Total Amount *</label>
+          <div class="input-group">
+            <span class="input-prefix">₹</span>
+            <input id="b-amount" type="number" min="1" step="0.01" class="form-control" placeholder="1000" required />
+          </div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('add-bill-modal')">Cancel</button>
+      <button class="btn btn-primary" id="bill-save-btn" onclick="saveBill()">Save Bill</button>
+    </div>
+  </div>
+</div>
+
+<!-- History Modal -->
+<div class="modal-overlay" id="history-modal" style="display:none" onclick="if(event.target===this)closeModal('history-modal')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="history-title">Payment History</h3>
+      <button class="modal-close" onclick="closeModal('history-modal')">✕</button>
+    </div>
+    <div class="modal-body" id="history-body">
+      <div class="loading-state"><span class="spinner"></span> Loading...</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script src="../js/utils.js"></script>
+<script>
+  let allBills = [], stores = [];
+
+  (async () => {
+    const profile = await requireAuth('owner');
+    if (!profile) return;
+    setupSidebar(profile);
+    document.getElementById('b-date').value = todayISO();
+    await Promise.all([loadStores(), loadBills()]);
+  })();
+
+  async function loadStores() {
+    const { data } = await _supabase.from('stores').select('id,name').eq('is_active', true).order('name');
+    stores = data || [];
+    const sel1 = document.getElementById('b-store');
+    const sel2 = document.getElementById('store-filter');
+    sel1.innerHTML = '<option value="">Select store...</option>' + stores.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+    sel2.innerHTML = '<option value="">All Stores</option>' + stores.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+  }
+
+  async function loadBills() {
+    const { data } = await _supabase.from('bills').select('*, stores(name)').order('created_at', { ascending: false });
+    allBills = data || [];
+    renderBills(allBills);
+  }
+
+  function renderBills(bills) {
+    const tbody = document.getElementById('bills-body');
+    if (!bills.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="table-empty"><span class="empty-icon">📄</span><p>No bills yet. Add your first bill!</p></td></tr>`;
+      return;
+    }
+    tbody.innerHTML = bills.map(b => `
+      <tr>
+        <td><span style="font-weight:700;color:var(--accent)">${b.bill_no}</span></td>
+        <td style="color:var(--text-primary)">${b.stores?.name || '—'}</td>
+        <td class="text-muted">${fmtDate(b.bill_date)}</td>
+        <td>${fmt(b.total_amount)}</td>
+        <td class="text-success">${fmt(b.paid_amount)}</td>
+        <td class="${b.balance > 0 ? 'text-warning text-bold' : 'text-muted'}">${fmt(b.balance)}</td>
+        <td>${statusBadge(b.status)}</td>
+        <td><button class="btn btn-sm btn-secondary" onclick="showHistory('${b.id}','${b.bill_no}')">History</button></td>
+      </tr>`).join('');
+  }
+
+  function filterBills() {
+    const q  = document.getElementById('search-input').value.toLowerCase();
+    const st = document.getElementById('status-filter').value;
+    const sv = document.getElementById('store-filter').value;
+    renderBills(allBills.filter(b =>
+      (!q  || b.bill_no.toLowerCase().includes(q) || b.stores?.name?.toLowerCase().includes(q)) &&
+      (!st || b.status === st) &&
+      (!sv || b.store_id === sv)
+    ));
+  }
+
+  async function saveBill() {
+    const bill_no      = document.getElementById('b-billno').value.trim();
+    const bill_date    = document.getElementById('b-date').value;
+    const store_id     = document.getElementById('b-store').value;
+    const total_amount = parseFloat(document.getElementById('b-amount').value);
+
+    if (!bill_no || !bill_date || !store_id || !total_amount) { showToast('All fields are required', 'warning'); return; }
+
+    const btn = document.getElementById('bill-save-btn');
+    btnLoading(btn, true, 'Save Bill');
+
+    const { error } = await _supabase.from('bills').insert({ bill_no, bill_date, store_id, total_amount });
+    btnLoading(btn, false, 'Save Bill');
+
+    if (error) { showToast(error.message.includes('unique') ? `Bill ${bill_no} already exists!` : error.message, 'error'); return; }
+    showToast(`Bill ${bill_no} added!`, 'success');
+    closeModal('add-bill-modal');
+    document.getElementById('bill-form').reset();
+    document.getElementById('b-date').value = todayISO();
+    await loadBills();
+  }
+
+  async function showHistory(billId, billNo) {
+    document.getElementById('history-title').textContent = `Payment History — Bill ${billNo}`;
+    document.getElementById('history-body').innerHTML = '<div class="loading-state"><span class="spinner"></span> Loading...</div>';
+    openModal('history-modal');
+
+    const [billRes, colRes] = await Promise.all([
+      _supabase.from('bills').select('total_amount,paid_amount,balance,status').eq('id', billId).single(),
+      _supabase.from('collections').select('amount_collected, collected_at, notes, profiles(name)').eq('bill_id', billId).order('collected_at')
+    ]);
+
+    const b = billRes.data;
+    const cols = colRes.data || [];
+
+    let html = `<div class="balance-display mb-16">
+      <div class="balance-item"><div class="balance-amount total">${fmt(b?.total_amount)}</div><div class="balance-label">Total Bill</div></div>
+      <div class="balance-item"><div class="balance-amount paid">${fmt(b?.paid_amount)}</div><div class="balance-label">Paid</div></div>
+      <div class="balance-item"><div class="balance-amount pending">${fmt(b?.balance)}</div><div class="balance-label">Balance</div></div>
+    </div>`;
+
+    if (!cols.length) {
+      html += '<div class="table-empty"><span class="empty-icon">📭</span><p>No payments yet</p></div>';
+    } else {
+      let running = 0;
+      html += '<div class="timeline">' + cols.map(c => {
+        running += c.amount_collected;
+        return `<div class="timeline-item">
+          <div class="timeline-date">${fmtDateTime(c.collected_at)} · ${c.profiles?.name || '—'}</div>
+          <div class="timeline-content">
+            <div class="flex-between">
+              <span class="timeline-amount">+${fmt(c.amount_collected)}</span>
+              <span class="text-muted text-sm">Balance: ${fmt((b?.total_amount || 0) - running)}</span>
+            </div>
+            ${c.notes ? `<div class="text-xs text-muted mt-4">${c.notes}</div>` : ''}
+          </div>
+        </div>`;
+      }).join('') + '</div>';
+    }
+    document.getElementById('history-body').innerHTML = html;
+  }
+</script>
+</body>
+</html>

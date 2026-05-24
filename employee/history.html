@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bill History — CollectPro Employee</title>
+  <meta name="description" content="View complete payment history timeline for any bill." />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+<div class="overlay" id="overlay"></div>
+<div class="app-layout">
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏪</div>
+      <div><div class="logo-text-main">CollectPro</div><div class="logo-text-sub">Employee Panel</div></div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Work</div>
+      <a href="dashboard.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        My Stores
+      </a>
+      <a href="collect.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Enter Collection
+      </a>
+      <div class="nav-section-label">Reports</div>
+      <a href="report.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Daily Report
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-avatar" id="user-avatar">E</div>
+        <div class="user-info"><div class="user-name" id="user-name">Employee</div><div class="user-role" id="user-role">Employee</div></div>
+        <button class="logout-btn" id="logout-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <div class="topbar">
+      <div class="flex-center gap-12">
+        <button class="hamburger" id="hamburger">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">Bill History</span>
+      </div>
+    </div>
+
+    <div class="page-content" style="max-width:700px;margin:0 auto">
+      <div class="page-header">
+        <h1>Bill Payment History 📜</h1>
+        <p>Select a store and bill to view the complete payment timeline.</p>
+      </div>
+
+      <!-- Store + Bill selector -->
+      <div class="card mb-24">
+        <div class="form-row">
+          <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">Store</label>
+            <select id="store-select" class="form-control" onchange="loadBillsForStore()">
+              <option value="">Select store...</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">Bill</label>
+            <select id="bill-select" class="form-control" onchange="loadHistory()" disabled>
+              <option value="">Select bill...</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Balance summary -->
+      <div id="balance-section" style="display:none" class="mb-24">
+        <div class="balance-display">
+          <div class="balance-item">
+            <div class="balance-amount total" id="bal-total">₹0</div>
+            <div class="balance-label">Total Bill</div>
+          </div>
+          <div class="balance-item">
+            <div class="balance-amount paid" id="bal-paid">₹0</div>
+            <div class="balance-label">Paid</div>
+          </div>
+          <div class="balance-item">
+            <div class="balance-amount pending" id="bal-balance">₹0</div>
+            <div class="balance-label">Balance</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- History Timeline -->
+      <div id="history-section" style="display:none">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Payment Timeline</span>
+            <span id="history-status"></span>
+          </div>
+          <div id="history-body"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script src="../js/utils.js"></script>
+<script>
+  (async () => {
+    const profile = await requireAuth('employee');
+    if (!profile) return;
+    setupSidebar(profile);
+
+    const { data: stores } = await _supabase.from('stores').select('id,name,route').eq('is_active', true).order('name');
+    const sel = document.getElementById('store-select');
+    (stores || []).forEach(s => {
+      const o = document.createElement('option');
+      o.value = s.id; o.textContent = `${s.name} (${s.route})`;
+      sel.appendChild(o);
+    });
+  })();
+
+  async function loadBillsForStore() {
+    const storeId = document.getElementById('store-select').value;
+    const billSel = document.getElementById('bill-select');
+    billSel.innerHTML = '<option value="">Select bill...</option>';
+    billSel.disabled = true;
+    document.getElementById('balance-section').style.display = 'none';
+    document.getElementById('history-section').style.display = 'none';
+    if (!storeId) return;
+
+    const { data } = await _supabase.from('bills').select('id,bill_no,bill_date,status').eq('store_id', storeId).order('bill_date', { ascending: false });
+    (data || []).forEach(b => {
+      const o = document.createElement('option');
+      o.value = b.id;
+      o.textContent = `${b.bill_no} — ${fmtDate(b.bill_date)} (${b.status})`;
+      billSel.appendChild(o);
+    });
+    billSel.disabled = false;
+  }
+
+  async function loadHistory() {
+    const billId = document.getElementById('bill-select').value;
+    if (!billId) return;
+
+    document.getElementById('history-body').innerHTML = '<div class="loading-state"><span class="spinner"></span> Loading...</div>';
+    document.getElementById('history-section').style.display = 'block';
+    document.getElementById('balance-section').style.display = 'block';
+
+    const [billRes, colsRes] = await Promise.all([
+      _supabase.from('bills').select('total_amount,paid_amount,balance,status').eq('id', billId).single(),
+      _supabase.from('collections').select('amount_collected,collected_at,notes,profiles(name)').eq('bill_id', billId).order('collected_at')
+    ]);
+
+    const b    = billRes.data;
+    const cols = colsRes.data || [];
+
+    document.getElementById('bal-total').textContent   = fmt(b?.total_amount);
+    document.getElementById('bal-paid').textContent    = fmt(b?.paid_amount);
+    document.getElementById('bal-balance').textContent = fmt(b?.balance);
+    document.getElementById('history-status').innerHTML = statusBadge(b?.status);
+
+    if (!cols.length) {
+      document.getElementById('history-body').innerHTML = '<div class="table-empty"><span class="empty-icon">📭</span><p>No payments recorded yet</p></div>';
+      return;
+    }
+
+    let running = 0;
+    document.getElementById('history-body').innerHTML =
+      '<div class="timeline" style="margin-top:8px">' +
+      cols.map(c => {
+        running += c.amount_collected;
+        const bal = (b?.total_amount || 0) - running;
+        return `
+          <div class="timeline-item">
+            <div class="timeline-date">${fmtDateTime(c.collected_at)}</div>
+            <div class="timeline-content">
+              <div class="flex-between">
+                <div>
+                  <div class="timeline-amount">+${fmt(c.amount_collected)}</div>
+                  ${c.notes ? `<div class="text-xs text-muted mt-4">📝 ${c.notes}</div>` : ''}
+                  <div class="text-xs text-muted mt-4">By: ${c.profiles?.name || '—'}</div>
+                </div>
+                <div class="text-right">
+                  <div class="timeline-balance">Remaining</div>
+                  <div class="${bal <= 0 ? 'text-success' : 'text-warning'} text-bold">${bal <= 0 ? '₹0 ✓' : fmt(bal)}</div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      }).join('') + '</div>';
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports — CollectPro Owner</title>
+  <meta name="description" content="View daily collection reports and outstanding balances across all stores." />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+<div class="overlay" id="overlay"></div>
+<div class="app-layout">
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏪</div>
+      <div><div class="logo-text-main">CollectPro</div><div class="logo-text-sub">Owner Panel</div></div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Overview</div>
+      <a href="dashboard.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+      <div class="nav-section-label">Manage</div>
+      <a href="stores.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        Stores
+      </a>
+      <a href="bills.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Bills
+      </a>
+      <div class="nav-section-label">Reports</div>
+      <a href="reports.html" class="nav-item active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Reports
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-avatar" id="user-avatar">O</div>
+        <div class="user-info"><div class="user-name" id="user-name">Owner</div><div class="user-role" id="user-role">Owner</div></div>
+        <button class="logout-btn" id="logout-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <div class="topbar">
+      <div class="flex-center gap-12">
+        <button class="hamburger" id="hamburger">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">Reports</span>
+      </div>
+      <button class="btn btn-secondary btn-sm no-print" onclick="window.print()">🖨️ Print</button>
+    </div>
+
+    <div class="page-content">
+      <!-- Daily Collection Report -->
+      <div class="card mb-24">
+        <div class="card-header no-print">
+          <h2 class="card-title">📅 Daily Collection Report</h2>
+          <div class="flex-center gap-12">
+            <input id="report-date" type="date" class="form-control" style="width:auto" onchange="loadDailyReport()" />
+            <button class="btn btn-primary btn-sm" onclick="loadDailyReport()">Load</button>
+          </div>
+        </div>
+
+        <div id="daily-report-header" style="margin-bottom:16px;display:none">
+          <h3 style="margin-bottom:4px">Daily Collection Report</h3>
+          <p class="text-sm text-muted" id="daily-report-date-label"></p>
+        </div>
+
+        <div id="daily-report-content">
+          <div class="table-empty"><span class="empty-icon">📅</span><p>Select a date to load the report</p></div>
+        </div>
+      </div>
+
+      <!-- Outstanding Balances -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">💸 Outstanding Balances</h2>
+          <span id="outstanding-total" class="text-warning text-bold"></span>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr><th>Store</th><th>Bill No</th><th>Bill Date</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th></tr>
+            </thead>
+            <tbody id="outstanding-body">
+              <tr><td colspan="7" class="table-empty"><span class="empty-icon">⏳</span><p>Loading...</p></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script src="../js/utils.js"></script>
+<script>
+(async () => {
+  const profile = await requireAuth('owner');
+  if (!profile) return;
+  setupSidebar(profile);
+  document.getElementById('report-date').value = todayISO();
+  await Promise.all([loadDailyReport(), loadOutstanding()]);
+})();
+
+async function loadDailyReport() {
+  const date    = document.getElementById('report-date').value;
+  const content = document.getElementById('daily-report-content');
+  const hdr     = document.getElementById('daily-report-header');
+  if (!date) return;
+
+  content.innerHTML = '<div class="loading-state"><span class="spinner"></span> Loading...</div>';
+
+  const startOfDay = date + 'T00:00:00.000Z';
+  const endOfDay   = date + 'T23:59:59.999Z';
+
+  const { data } = await _supabase
+    .from('collections')
+    .select('amount_collected, collected_at, notes, stores(name), profiles(name), bills(bill_no)')
+    .gte('collected_at', startOfDay)
+    .lte('collected_at', endOfDay)
+    .order('collected_at');
+
+  document.getElementById('daily-report-date-label').textContent = fmtDate(date);
+  hdr.style.display = 'block';
+
+  if (!data?.length) {
+    content.innerHTML = '<div class="table-empty"><span class="empty-icon">📭</span><p>No collections on this date</p></div>';
+    return;
+  }
+
+  const total = data.reduce((s, c) => s + c.amount_collected, 0);
+  content.innerHTML = `
+    <div class="table-wrapper">
+      <table>
+        <thead><tr><th>Time</th><th>Employee</th><th>Store</th><th>Bill No</th><th>Amount</th><th>Notes</th></tr></thead>
+        <tbody>
+          ${data.map(c => `
+            <tr>
+              <td class="text-muted">${fmtDateTime(c.collected_at)}</td>
+              <td style="color:var(--text-primary)">${c.profiles?.name||'—'}</td>
+              <td>${c.stores?.name||'—'}</td>
+              <td class="text-accent">${c.bills?.bill_no||'—'}</td>
+              <td class="text-success text-bold">${fmt(c.amount_collected)}</td>
+              <td class="text-muted">${c.notes||'—'}</td>
+            </tr>`).join('')}
+          <tr style="background:var(--bg-hover)">
+            <td colspan="4" style="font-weight:700;color:var(--text-primary)">TOTAL</td>
+            <td class="text-success text-bold" style="font-size:1rem">${fmt(total)}</td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>`;
+}
+
+async function loadOutstanding() {
+  const { data } = await _supabase
+    .from('bills')
+    .select('bill_no, bill_date, total_amount, paid_amount, balance, status, stores(name)')
+    .neq('status', 'paid')
+    .order('balance', { ascending: false });
+
+  const tbody = document.getElementById('outstanding-body');
+  if (!data?.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="table-empty"><span class="empty-icon">🎉</span><p>All bills cleared!</p></td></tr>';
+    return;
+  }
+  const total = data.reduce((s, b) => s + b.balance, 0);
+  document.getElementById('outstanding-total').textContent = 'Total: ' + fmt(total);
+
+  tbody.innerHTML = data.map(b => `
+    <tr>
+      <td style="color:var(--text-primary)">${b.stores?.name||'—'}</td>
+      <td class="text-accent">${b.bill_no}</td>
+      <td class="text-muted">${fmtDate(b.bill_date)}</td>
+      <td>${fmt(b.total_amount)}</td>
+      <td class="text-success">${fmt(b.paid_amount)}</td>
+      <td class="text-warning text-bold">${fmt(b.balance)}</td>
+      <td>${statusBadge(b.status)}</td>
+    </tr>`).join('');
+}
+</script>
+</body>
+</html>
