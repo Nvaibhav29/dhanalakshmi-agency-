@@ -81,23 +81,29 @@
           return;
         }
 
-        // Get profile to check role
-        const profile = await getUserProfile();
-        if (!profile) {
-          errEl.textContent = 'Account setup incomplete. Please contact the admin.';
+        // Use user ID directly from sign-in response (avoids session race condition)
+        const userId = data.user.id;
+        const { data: profileData, error: profileError } = await _supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', userId)
+          .single();
+
+        if (profileError || !profileData) {
+          errEl.textContent = 'Profile not found. Error: ' + (profileError?.message || 'No profile row in DB');
           errEl.style.display = 'block';
           await _supabase.auth.signOut();
           btnLoading(btn, false, 'Sign In');
           return;
         }
 
-        showToast(`Welcome back, ${profile.name}!`, 'success');
+        showToast(`Welcome back, ${profileData.name}!`, 'success');
         setTimeout(() => {
-          window.location.href = profile.role === 'owner' ? 'owner/dashboard.html' : 'employee/dashboard.html';
+          window.location.href = profileData.role === 'owner' ? 'owner/dashboard.html' : 'employee/dashboard.html';
         }, 600);
 
       } catch (err) {
-        errEl.textContent = 'Connection failed. Check your internet or Supabase config. (' + err.message + ')';
+        errEl.textContent = 'Connection error: ' + err.message;
         errEl.style.display = 'block';
         btnLoading(btn, false, 'Sign In');
       }
