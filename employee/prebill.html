@@ -257,6 +257,15 @@ let preBills   = [];   // extracted row objects
 // ═══════════════════════════════════════════════════════════════════════
 //  INIT
 // ═══════════════════════════════════════════════════════════════════════
+const LS_KEY = 'collectpro_prebills';
+
+function saveToStorage() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(preBills)); } catch(e) {}
+}
+function loadFromStorage() {
+  try { return JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch(e) { return null; }
+}
+
 (async () => {
   const profile = await requireAuth('employee');
   if (!profile) return;
@@ -271,6 +280,17 @@ let preBills   = [];   // extracted row objects
   });
 
   setupDropZone();
+
+  // Restore previously extracted bills from localStorage
+  const saved = loadFromStorage();
+  if (saved && saved.length) {
+    preBills = saved;
+    // Re-resolve store names in case storeMap loaded fine (they're already stored)
+    renderPreBillTable();
+    document.getElementById('prebill-card').style.display = 'block';
+    document.getElementById('clear-btn').style.display = '';
+    showToast(`Restored ${preBills.length} pre-bill${preBills.length > 1 ? 's' : ''} from last session`, 'success');
+  }
 })();
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -457,6 +477,7 @@ async function startExtraction() {
 
   if (!preBills.length) return;
 
+  saveToStorage();   // ← persist immediately after extraction
   renderPreBillTable();
   document.getElementById('prebill-card').style.display = 'block';
   document.getElementById('clear-btn').style.display = '';
@@ -568,6 +589,7 @@ async function addSelectedToBills() {
   if (fail) showToast(`${fail} bill${fail > 1 ? 's' : ''} failed (see table)`, 'error');
 
   document.getElementById('select-all').checked = false;
+  saveToStorage();   // ← persist updated added/error states
   renderPreBillTable();
 }
 
@@ -575,8 +597,10 @@ async function addSelectedToBills() {
 //  CLEAR ALL
 // ═══════════════════════════════════════════════════════════════════════
 function clearAll() {
+  if (!confirm('Clear all extracted pre-bills? This cannot be undone.')) return;
   queuedFiles = [];
   preBills    = [];
+  localStorage.removeItem(LS_KEY);   // ← wipe storage too
   renderChips();
   document.getElementById('prebill-card').style.display = 'none';
   document.getElementById('clear-btn').style.display = 'none';
