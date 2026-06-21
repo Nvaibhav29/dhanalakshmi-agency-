@@ -4,93 +4,56 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pre Bill — CollectPro Employee</title>
-  <meta name="description" content="Upload distributor PDF bills, auto-extract bill details, and send to Bills." />
+  <meta name="description" content="Upload distributor PDF bills, auto-extract details, save to database, and send to Bills." />
   <link rel="stylesheet" href="../css/style.css" />
   <style>
-    /* ── Drop Zone ─────────────────────────────────────────────────── */
     .drop-zone {
-      border: 2.5px dashed var(--border);
-      border-radius: var(--radius-lg);
-      padding: 44px 24px;
-      text-align: center;
-      cursor: pointer;
-      transition: var(--transition);
-      background: var(--bg-card);
-      position: relative;
+      border: 2.5px dashed var(--border); border-radius: var(--radius-lg);
+      padding: 44px 24px; text-align: center; cursor: pointer;
+      transition: var(--transition); background: var(--bg-card); position: relative;
     }
-    .drop-zone:hover, .drop-zone.drag-over {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-    }
-    .drop-zone input[type="file"] {
-      position: absolute; inset: 0; opacity: 0;
-      cursor: pointer; width: 100%; height: 100%;
-    }
-    .drop-icon  { font-size: 2.6rem; margin-bottom: 12px; }
-    .drop-text  { color: var(--text-primary); font-weight: 700; font-size: 1rem; }
-    .drop-sub   { color: var(--text-muted); font-size: .83rem; margin-top: 4px; }
+    .drop-zone:hover, .drop-zone.drag-over { border-color: var(--accent); background: var(--accent-soft); }
+    .drop-zone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .drop-icon { font-size: 2.6rem; margin-bottom: 12px; }
+    .drop-text { color: var(--text-primary); font-weight: 700; font-size: 1rem; }
+    .drop-sub  { color: var(--text-muted); font-size: .83rem; margin-top: 4px; }
 
-    /* ── File Chips ────────────────────────────────────────────────── */
     .file-chip {
       display: inline-flex; align-items: center; gap: 6px;
       background: var(--bg-hover); border: 1px solid var(--border);
       border-radius: 20px; padding: 4px 12px; font-size: .78rem;
       color: var(--text-primary); margin: 4px 4px 0 0;
     }
-    .file-chip button {
-      background: none; border: none; cursor: pointer;
-      color: var(--text-muted); font-size: 1.1rem; line-height: 1; padding: 0;
-    }
+    .file-chip button { background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 1.1rem; line-height: 1; padding: 0; }
     .file-chip button:hover { color: var(--danger); }
 
-    /* ── Progress ──────────────────────────────────────────────────── */
     .extract-progress {
       display: flex; align-items: center; gap: 12px;
       padding: 12px 18px; background: var(--accent-soft);
-      border: 1px solid var(--accent); border-radius: var(--radius-md);
-      margin-bottom: 16px;
+      border: 1px solid var(--accent); border-radius: var(--radius-md); margin-bottom: 16px;
     }
 
-    /* ── Pre-Bill Table ────────────────────────────────────────────── */
     .pb-table { width: 100%; border-collapse: collapse; }
-    .pb-table th, .pb-table td {
-      padding: 10px 14px; text-align: left;
-      border-bottom: 1px solid var(--border);
-      font-size: .85rem; white-space: nowrap;
-    }
+    .pb-table th, .pb-table td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: .85rem; white-space: nowrap; }
     .pb-table th { color: var(--text-muted); font-weight: 600; background: var(--bg-hover); }
     .pb-table tr:hover td { background: var(--bg-hover); }
-    .pb-table input[type="checkbox"] {
-      width: 16px; height: 16px; cursor: pointer; accent-color: var(--accent);
-    }
-    .pb-table .date-input {
-      background: var(--bg-hover); border: 1px solid var(--border);
-      border-radius: 6px; padding: 4px 8px;
-      color: var(--text-primary); font-size: .78rem;
-    }
-    .st-matched  { color: var(--success);   font-weight: 700; font-size: .76rem; }
-    .st-notfound { color: var(--warning);   font-weight: 700; font-size: .76rem; }
-    .st-added    { color: var(--text-muted);font-size: .76rem; text-decoration: line-through; }
-    .st-dup      { color: var(--danger);    font-weight: 700; font-size: .76rem; }
+    .pb-table input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--accent); }
+    .pb-table .date-input { background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; color: var(--text-primary); font-size: .78rem; }
 
-    /* ── Action Bar ────────────────────────────────────────────────── */
+    .st-matched  { color: var(--success);    font-weight: 700; font-size: .76rem; }
+    .st-notfound { color: var(--warning);    font-weight: 700; font-size: .76rem; }
+    .st-added    { color: var(--text-muted); font-size: .76rem; text-decoration: line-through; }
+    .st-error    { color: var(--danger);     font-weight: 700; font-size: .76rem; }
+
     .action-bar {
       position: sticky; bottom: 0; background: var(--bg-card);
-      border-top: 1px solid var(--border);
-      padding: 14px 20px;
+      border-top: 1px solid var(--border); padding: 14px 20px;
       display: flex; align-items: center; justify-content: space-between;
       border-radius: 0 0 var(--radius-lg) var(--radius-lg);
     }
 
-    /* ── Summary Banner ────────────────────────────────────────────── */
-    .summary-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(130px,1fr));
-      gap: 12px; margin-bottom: 16px;
-    }
-    .summary-chip {
-      background: var(--bg-hover); border: 1px solid var(--border);
-      border-radius: var(--radius-md); padding: 12px 16px; text-align: center;
-    }
+    .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px,1fr)); gap: 12px; margin-bottom: 16px; }
+    .summary-chip { background: var(--bg-hover); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 16px; text-align: center; }
     .summary-chip .sc-val { font-size: 1.35rem; font-weight: 800; color: var(--text-primary); }
     .summary-chip .sc-lbl { font-size: .72rem; color: var(--text-muted); margin-top: 2px; }
   </style>
@@ -99,7 +62,6 @@
 <div class="overlay" id="overlay"></div>
 <div class="app-layout">
 
-  <!-- ── Sidebar ─────────────────────────────────────────────────────── -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-logo">
       <div class="logo-icon">🏪</div>
@@ -132,10 +94,7 @@
     <div class="sidebar-footer">
       <div class="user-card">
         <div class="user-avatar" id="user-avatar">E</div>
-        <div class="user-info">
-          <div class="user-name" id="user-name">Employee</div>
-          <div class="user-role" id="user-role">Employee</div>
-        </div>
+        <div class="user-info"><div class="user-name" id="user-name">Employee</div><div class="user-role" id="user-role">Employee</div></div>
         <button class="logout-btn" id="logout-btn">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         </button>
@@ -143,7 +102,6 @@
     </div>
   </aside>
 
-  <!-- ── Main ────────────────────────────────────────────────────────── -->
   <main class="main-content">
     <div class="topbar">
       <div class="flex-center gap-12">
@@ -157,7 +115,7 @@
     <div class="page-content">
       <div class="page-header">
         <h1>Pre Bill 📤</h1>
-        <p>Upload distributor PDF — Invoice No, Store Code, and Net Amount are extracted automatically.</p>
+        <p>Upload distributor PDF — Invoice No, Store Code &amp; Amount extracted automatically and saved to database.</p>
       </div>
 
       <!-- Upload Card -->
@@ -176,16 +134,12 @@
         <div class="form-row" style="margin-top:18px;align-items:flex-end;flex-wrap:wrap;gap:12px">
           <div class="form-group" style="flex:1;max-width:230px;margin:0">
             <label class="form-label">Default Bill Date *
-              <span class="text-muted text-xs" style="font-weight:400">(used when PDF has no date)</span>
+              <span class="text-muted" style="font-size:.72rem;font-weight:400">(used if PDF has no date)</span>
             </label>
             <input id="default-date" type="date" class="form-control" />
           </div>
-          <button class="btn btn-primary" id="extract-btn" onclick="startExtraction()" disabled>
-            ⚡ Extract Bills
-          </button>
-          <button class="btn btn-secondary" id="clear-btn" onclick="clearAll()" style="display:none">
-            🗑 Clear All
-          </button>
+          <button class="btn btn-primary" id="extract-btn" onclick="startExtraction()" disabled>⚡ Extract Bills</button>
+          <button class="btn btn-secondary" id="clear-btn" onclick="clearAll()" style="display:none">🗑 Clear All</button>
         </div>
       </div>
 
@@ -195,23 +149,20 @@
         <span id="progress-text">Processing…</span>
       </div>
 
-      <!-- Pre-Bill Table Card -->
+      <!-- Pre-Bill Table -->
       <div class="card" id="prebill-card" style="display:none">
         <div class="card-header">
-          <span class="card-title">Extracted Bills</span>
+          <span class="card-title">Pre-Bill Database</span>
           <span id="extracted-count" class="text-muted text-sm"></span>
         </div>
 
-        <!-- Summary chips -->
-        <div class="summary-grid px-20" id="summary-grid" style="padding:0 20px 16px"></div>
+        <div class="summary-grid" id="summary-grid" style="padding:0 20px 16px"></div>
 
         <div style="overflow-x:auto">
           <table class="pb-table">
             <thead>
               <tr>
-                <th style="width:36px">
-                  <input type="checkbox" id="select-all" onchange="toggleAll(this.checked)" title="Select all matched" />
-                </th>
+                <th style="width:36px"><input type="checkbox" id="select-all" onchange="toggleAll(this.checked)" title="Select all matched" /></th>
                 <th>#</th>
                 <th>Invoice No</th>
                 <th>Store Code</th>
@@ -227,79 +178,62 @@
 
         <div class="action-bar">
           <span id="selected-count" class="text-muted text-sm">0 selected</span>
-          <button class="btn btn-primary" id="add-bills-btn" onclick="addSelectedToBills()" disabled>
-            ✅ Add Selected to Bills
-          </button>
+          <button class="btn btn-primary" id="add-bills-btn" onclick="addSelectedToBills()" disabled>✅ Add Selected to Bills</button>
         </div>
       </div>
-
-    </div><!-- /page-content -->
+    </div>
   </main>
 </div>
 
-<!-- PDF.js (CDN) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script>
-  pdfjsLib.GlobalWorkerOptions.workerSrc =
-    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-</script>
+<script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../js/config.js"></script>
 <script src="../js/utils.js"></script>
 <script>
-// ═══════════════════════════════════════════════════════════════════════
-//  STATE
-// ═══════════════════════════════════════════════════════════════════════
-let storeMap   = {};   // store_code.toLowerCase() → { id, name }
-let queuedFiles = [];  // File[] queued for extraction
-let preBills   = [];   // extracted row objects
+// ── State ──────────────────────────────────────────────────────────────
+let storeMap      = {};   // store_code.toLowerCase() → { id, name }
+let queuedFiles   = [];   // File[] waiting to be extracted
+let preBills      = [];   // rows from DB
+let currentUserId = null;
 
-// ═══════════════════════════════════════════════════════════════════════
-//  INIT
-// ═══════════════════════════════════════════════════════════════════════
-const LS_KEY = 'collectpro_prebills';
-
-function saveToStorage() {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(preBills)); } catch(e) {}
-}
-function loadFromStorage() {
-  try { return JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch(e) { return null; }
-}
-
+// ── Init ───────────────────────────────────────────────────────────────
 (async () => {
   const profile = await requireAuth('employee');
   if (!profile) return;
   setupSidebar(profile);
+  currentUserId = profile.id;
   document.getElementById('default-date').value = todayISO();
 
-  // Load all active stores into map keyed by store_code
-  const { data: stores } = await _supabase
-    .from('stores').select('id, name, store_code').eq('is_active', true);
+  const { data: stores } = await _supabase.from('stores').select('id,name,store_code').eq('is_active', true);
   (stores || []).forEach(s => {
     if (s.store_code) storeMap[s.store_code.trim().toLowerCase()] = { id: s.id, name: s.name };
   });
 
   setupDropZone();
-
-  // Restore previously extracted bills from localStorage
-  const saved = loadFromStorage();
-  if (saved && saved.length) {
-    preBills = saved;
-    // Re-resolve store names in case storeMap loaded fine (they're already stored)
-    renderPreBillTable();
-    document.getElementById('prebill-card').style.display = 'block';
-    document.getElementById('clear-btn').style.display = '';
-    showToast(`Restored ${preBills.length} pre-bill${preBills.length > 1 ? 's' : ''} from last session`, 'success');
-  }
+  await loadPreBills();
 })();
 
-// ═══════════════════════════════════════════════════════════════════════
-//  DROP ZONE
-// ═══════════════════════════════════════════════════════════════════════
-function setupDropZone() {
-  const zone  = document.getElementById('drop-zone');
-  const input = document.getElementById('pdf-input');
+// ── Load from DB ───────────────────────────────────────────────────────
+async function loadPreBills() {
+  const { data, error } = await _supabase
+    .from('pre_bills').select('*').order('created_at', { ascending: true });
+  if (error) { showToast('Failed to load: ' + error.message, 'error'); return; }
+  preBills = data || [];
+  if (preBills.length) {
+    renderPreBillTable();
+    document.getElementById('prebill-card').style.display = 'block';
+    document.getElementById('clear-btn').style.display   = '';
+  } else {
+    document.getElementById('prebill-card').style.display = 'none';
+    document.getElementById('clear-btn').style.display   = 'none';
+  }
+}
 
+// ── Drop Zone ──────────────────────────────────────────────────────────
+function setupDropZone() {
+  const zone = document.getElementById('drop-zone');
+  const input = document.getElementById('pdf-input');
   zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
   zone.addEventListener('drop', e => {
@@ -308,144 +242,84 @@ function setupDropZone() {
   });
   input.addEventListener('change', () => { addFiles([...input.files]); input.value = ''; });
 }
-
 function addFiles(files) {
   files.forEach(f => { if (!queuedFiles.find(q => q.name === f.name)) queuedFiles.push(f); });
   renderChips();
-  document.getElementById('extract-btn').disabled = queuedFiles.length === 0;
+  document.getElementById('extract-btn').disabled = !queuedFiles.length;
 }
 function removeFile(name) {
   queuedFiles = queuedFiles.filter(f => f.name !== name);
   renderChips();
-  document.getElementById('extract-btn').disabled = queuedFiles.length === 0;
+  document.getElementById('extract-btn').disabled = !queuedFiles.length;
 }
 function renderChips() {
-  document.getElementById('file-chips').innerHTML = queuedFiles.map(f => `
-    <span class="file-chip">
-      📄 ${f.name}
-      <button onclick="removeFile('${f.name.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">×</button>
-    </span>`).join('');
+  document.getElementById('file-chips').innerHTML = queuedFiles.map(f =>
+    `<span class="file-chip">📄 ${f.name}<button onclick="removeFile('${f.name.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">×</button></span>`
+  ).join('');
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-//  PDF TEXT EXTRACTION  (PDF.js — mirrors pdfplumber line structure)
-// ═══════════════════════════════════════════════════════════════════════
+// ── PDF Text Extraction ────────────────────────────────────────────────
 async function extractTextFromPDF(file) {
   const buf = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
   let allText = '';
-
   for (let p = 1; p <= pdf.numPages; p++) {
     const page    = await pdf.getPage(p);
     const content = await page.getTextContent();
-
-    // Group text items by Y-position with ±2 pt tolerance
-    // (same page repeats bill header → that's fine, dedup handles it)
-    const groups = [];
+    const groups  = [];
     content.items.forEach(item => {
       if (!item.str.trim()) return;
-      const y = item.transform[5];
-      const x = item.transform[4];
-      const existing = groups.find(g => Math.abs(g.y - y) <= 2);
-      if (existing) {
-        existing.items.push({ x, str: item.str });
-      } else {
-        groups.push({ y, items: [{ x, str: item.str }] });
-      }
+      const y = item.transform[5], x = item.transform[4];
+      const g = groups.find(g => Math.abs(g.y - y) <= 2);
+      if (g) g.items.push({ x, str: item.str });
+      else   groups.push({ y, items: [{ x, str: item.str }] });
     });
-
-    // Sort top→bottom (PDF Y is bottom-up, so sort descending)
-    const lines = groups
-      .sort((a, b) => b.y - a.y)
+    const lines = groups.sort((a, b) => b.y - a.y)
       .map(g => g.items.sort((a, b) => a.x - b.x).map(i => i.str).join(' '));
-
     allText += lines.join('\n') + '\n';
   }
   return allText;
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-//  BILL PARSING
-//  Logic mirrors import pdfplumber.py exactly.
-//  Key insight: same Invoice No. appears on every page of a multi-page bill
-//  (header repeats). Dict dedup by Invoice No. collapses them to 1 entry.
-//  Net Amount Payable appears only on the LAST page of each bill.
-//  Same store code CAN appear with multiple different Invoice Nos → separate rows.
-// ═══════════════════════════════════════════════════════════════════════
+// ── Bill Parsing (mirrors import pdfplumber.py) ────────────────────────
+// - Invoice No. header repeats each page → dict dedup = 1 entry per bill
+// - Net Amount Payable only on last page of bill → 1 amount per bill
+// - Same store can have multiple Invoice Nos → separate rows
 function parseBillsFromText(text, defaultDate) {
-  const lines = text.split('\n');
-
-  // invBill: invoice_no → store_code  (insertion order preserved in JS objects)
-  const invBill    = {};
-  const billAmounts = [];
-  let lastInvNo = null;
+  const lines   = text.split('\n');
+  const invBill = {};
+  const amounts = [];
+  let lastInv   = null;
 
   for (const line of lines) {
-    // ── Invoice No. : W08A500804  ──────────────────────────────────
     const invM = line.match(/Invoice\s+No\.?\s*[:\s]+(\S+)/i);
-    if (invM) {
-      lastInvNo = invM[1].trim();
-    }
+    if (invM) lastInv = invM[1].trim();
 
-    // ── Ret. Code :C001584990  ─────────────────────────────────────
-    // Note: only record FIRST occurrence per invoice (dedup multi-page)
     const retM = line.match(/Ret\.?\s*Code\.?\s*[:\s]+(\S+)/i);
-    if (retM && lastInvNo && !(lastInvNo in invBill)) {
-      invBill[lastInvNo] = retM[1].trim();
-    }
+    if (retM && lastInv && !(lastInv in invBill)) invBill[lastInv] = retM[1].trim();
 
-    // ── Net Amount Payable 2663.00  ────────────────────────────────
-    // Appears only once per bill (last page) — collect in order
     const amtM = line.match(/Net\s+Amount\s+Payable\s*:?\s*([\d,]+\.?\d*)/i);
-    if (amtM) {
-      const amt = parseFloat(amtM[1].replace(/,/g, ''));
-      if (!isNaN(amt) && amt > 0) billAmounts.push(amt);
-    }
+    if (amtM) { const a = parseFloat(amtM[1].replace(/,/g, '')); if (!isNaN(a) && a > 0) amounts.push(a); }
   }
 
-  // ── Try to extract Invoice Date (DD.MM.YYYY or DD/MM/YYYY or DD-MM-YYYY) ──
-  const dateM = text.match(/Invoice\s+Date\s*[:\s]+(\d{1,2}[.\-\/]\d{1,2}[.\-\/]\d{2,4})/i)
-             || text.match(/Bill\s+Date\s*[:\s]+(\d{1,2}[.\-\/]\d{1,2}[.\-\/]\d{2,4})/i);
-  let extractedDate = null;
-  if (dateM) {
-    const parts = dateM[1].split(/[.\-\/]/);
-    if (parts.length === 3) {
-      const yr  = parts[2].length === 2 ? '20' + parts[2] : parts[2];
-      const mo  = parts[1].padStart(2, '0');
-      const dy  = parts[0].padStart(2, '0');
-      extractedDate = `${yr}-${mo}-${dy}`;
-    }
+  // Date: DD.MM.YYYY / DD/MM/YYYY / DD-MM-YYYY
+  let billDate = defaultDate;
+  const dM = text.match(/Invoice\s+Date\s*[:\s]+(\d{1,2}[.\-\/]\d{1,2}[.\-\/]\d{2,4})/i)
+          || text.match(/Bill\s+Date\s*[:\s]+(\d{1,2}[.\-\/]\d{1,2}[.\-\/]\d{2,4})/i);
+  if (dM) {
+    const p = dM[1].split(/[.\-\/]/);
+    if (p.length === 3) billDate = `${p[2].length===2?'20'+p[2]:p[2]}-${p[1].padStart(2,'0')}-${p[0].padStart(2,'0')}`;
   }
-  const billDate = extractedDate || defaultDate;
 
-  // ── Zip invoices with amounts (same as Python script) ─────────────
   const entries = Object.entries(invBill);
-  const n = Math.min(entries.length, billAmounts.length);
-  const bills = [];
-
-  for (let i = 0; i < n; i++) {
-    const [bill_no, store_code] = entries[i];
-    const amount = billAmounts[i];
-    const key = store_code.toLowerCase();
-    const storeInfo = storeMap[key];
-    bills.push({
-      bill_no,
-      store_code,
-      store_id:   storeInfo?.id   || null,
-      store_name: storeInfo?.name || '— Not Found —',
-      amount,
-      date:   billDate,
-      status: storeInfo ? 'matched' : 'notfound',
-      added:  false,
-      errMsg: null
-    });
-  }
-  return bills;
+  const n = Math.min(entries.length, amounts.length);
+  return entries.slice(0, n).map(([bill_no, store_code], i) => {
+    const s = storeMap[store_code.toLowerCase()];
+    return { bill_no, store_code, store_id: s?.id||null, store_name: s?.name||'— Not Found —', amount: amounts[i], bill_date: billDate, status: s ? 'matched' : 'notfound' };
+  });
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-//  EXTRACTION FLOW
-// ═══════════════════════════════════════════════════════════════════════
+// ── Extraction Flow → inserts into DB ─────────────────────────────────
 async function startExtraction() {
   if (!queuedFiles.length) return;
   const defaultDate = document.getElementById('default-date').value;
@@ -455,157 +329,134 @@ async function startExtraction() {
   const progText = document.getElementById('progress-text');
   progress.style.display = 'flex';
   document.getElementById('extract-btn').disabled = true;
-  preBills = [];
+
+  const { data: existing } = await _supabase.from('pre_bills').select('bill_no');
+  const existingNos = new Set((existing || []).map(r => r.bill_no));
+  let totalNew = 0;
 
   for (let i = 0; i < queuedFiles.length; i++) {
     const f = queuedFiles[i];
-    progText.textContent = `Reading "${f.name}" … (${i + 1}/${queuedFiles.length})`;
+    progText.textContent = `Reading "${f.name}" … (${i+1}/${queuedFiles.length})`;
     try {
-      const text  = await extractTextFromPDF(f);
-      const bills = parseBillsFromText(text, defaultDate);
-      if (!bills.length) {
-        showToast(`No bills found in "${f.name}" — check PDF format`, 'warning');
-      }
-      preBills.push(...bills);
-    } catch (err) {
-      showToast(`Error reading "${f.name}": ${err.message}`, 'error');
-    }
+      const bills    = parseBillsFromText(await extractTextFromPDF(f), defaultDate);
+      if (!bills.length) { showToast(`No bills found in "${f.name}"`, 'warning'); continue; }
+
+      const newBills = bills.filter(b => !existingNos.has(b.bill_no));
+      if (bills.length - newBills.length) showToast(`${bills.length-newBills.length} already in pre-bills — skipped`, 'warning');
+      if (!newBills.length) continue;
+
+      progText.textContent = `Saving ${newBills.length} bills to database…`;
+      const { error } = await _supabase.from('pre_bills').insert(newBills.map(b => ({
+        bill_no: b.bill_no, store_code: b.store_code, store_id: b.store_id,
+        store_name: b.store_name, amount: b.amount, bill_date: b.bill_date,
+        status: b.status, extracted_by: currentUserId
+      })));
+      if (error) { showToast(`DB error: ${error.message}`, 'error'); continue; }
+      newBills.forEach(b => existingNos.add(b.bill_no));
+      totalNew += newBills.length;
+    } catch (err) { showToast(`Error reading "${f.name}": ${err.message}`, 'error'); }
   }
 
   progress.style.display = 'none';
   document.getElementById('extract-btn').disabled = false;
-
-  if (!preBills.length) return;
-
-  saveToStorage();   // ← persist immediately after extraction
-  renderPreBillTable();
-  document.getElementById('prebill-card').style.display = 'block';
-  document.getElementById('clear-btn').style.display = '';
-  document.getElementById('prebill-card').scrollIntoView({ behavior: 'smooth' });
+  if (totalNew) showToast(`${totalNew} bill(s) saved to database ✅`, 'success');
+  queuedFiles = []; renderChips();
+  document.getElementById('extract-btn').disabled = true;
+  await loadPreBills();
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-//  RENDER TABLE
-// ═══════════════════════════════════════════════════════════════════════
+// ── Render Table ───────────────────────────────────────────────────────
 function renderPreBillTable() {
-  const matched  = preBills.filter(b => b.status === 'matched'  && !b.added).length;
-  const notFound = preBills.filter(b => b.status === 'notfound').length;
-  const added    = preBills.filter(b => b.added).length;
-  const errors   = preBills.filter(b => b.errMsg).length;
   const total    = preBills.length;
+  const matched  = preBills.filter(b => b.status === 'matched').length;
+  const notFound = preBills.filter(b => b.status === 'notfound').length;
+  const added    = preBills.filter(b => b.status === 'added').length;
+  const errors   = preBills.filter(b => b.status === 'error').length;
 
-  document.getElementById('extracted-count').textContent =
-    `${total} bill${total !== 1 ? 's' : ''} extracted`;
-
+  document.getElementById('extracted-count').textContent = `${total} bill${total!==1?'s':''} in database`;
   document.getElementById('summary-grid').innerHTML = `
-    <div class="summary-chip"><div class="sc-val">${total}</div><div class="sc-lbl">Total Extracted</div></div>
+    <div class="summary-chip"><div class="sc-val">${total}</div><div class="sc-lbl">Total</div></div>
     <div class="summary-chip"><div class="sc-val" style="color:var(--success)">${matched}</div><div class="sc-lbl">Store Matched</div></div>
-    <div class="summary-chip"><div class="sc-val" style="color:var(--warning)">${notFound}</div><div class="sc-lbl">Store Not Found</div></div>
-    <div class="summary-chip"><div class="sc-val" style="color:var(--text-muted)">${added}</div><div class="sc-lbl">Already Added</div></div>
-    ${errors ? `<div class="summary-chip"><div class="sc-val" style="color:var(--danger)">${errors}</div><div class="sc-lbl">Errors</div></div>` : ''}
-  `;
+    <div class="summary-chip"><div class="sc-val" style="color:var(--warning)">${notFound}</div><div class="sc-lbl">Not Found</div></div>
+    <div class="summary-chip"><div class="sc-val" style="color:var(--text-muted)">${added}</div><div class="sc-lbl">Added to Bills</div></div>
+    ${errors?`<div class="summary-chip"><div class="sc-val" style="color:var(--danger)">${errors}</div><div class="sc-lbl">Errors</div></div>`:''}`;
 
-  const tbody = document.getElementById('prebill-body');
-  tbody.innerHTML = preBills.map((b, i) => {
-    const canSelect = b.status === 'matched' && !b.added && !b.errMsg;
-    const dimmed    = b.added || b.errMsg;
-
-    const statusHtml =
-      b.errMsg        ? `<span class="st-dup">⚠ ${b.errMsg}</span>` :
-      b.added         ? `<span class="st-added">✓ Added to Bills</span>` :
-      b.status === 'matched'  ? `<span class="st-matched">✓ Matched</span>` :
-                                `<span class="st-notfound">⚠ Store not found</span>`;
-
-    return `<tr style="${dimmed ? 'opacity:.4' : ''}" id="pbrow-${i}">
-      <td>
-        ${canSelect
-          ? `<input type="checkbox" class="pb-check" data-idx="${i}" onchange="updateSelectedCount()" />`
-          : `<input type="checkbox" disabled style="opacity:.3" />`}
-      </td>
-      <td class="text-muted">${i + 1}</td>
+  document.getElementById('prebill-body').innerHTML = preBills.map((b, i) => {
+    const canSelect = b.status === 'matched';
+    const dimmed    = b.status === 'added' || b.status === 'error';
+    const st = b.status === 'error'   ? `<span class="st-error">⚠ ${b.err_msg||'Error'}</span>` :
+               b.status === 'added'   ? `<span class="st-added">✓ Added to Bills</span>` :
+               b.status === 'matched' ? `<span class="st-matched">✓ Matched</span>` :
+                                        `<span class="st-notfound">⚠ Store not found</span>`;
+    return `<tr style="${dimmed?'opacity:.45':''}">
+      <td>${canSelect?`<input type="checkbox" class="pb-check" data-idx="${i}" onchange="updateSelectedCount()" />`:`<input type="checkbox" disabled style="opacity:.25" />`}</td>
+      <td class="text-muted">${i+1}</td>
       <td style="font-weight:700;color:var(--accent)">${b.bill_no}</td>
       <td><code style="background:var(--bg-hover);padding:2px 6px;border-radius:4px;font-size:.75rem;color:var(--accent)">${b.store_code}</code></td>
       <td style="color:var(--text-primary)">${b.store_name}</td>
       <td class="text-bold">₹${Number(b.amount).toLocaleString('en-IN',{minimumFractionDigits:2})}</td>
-      <td>
-        <input type="date" class="date-input" value="${b.date}"
-          ${b.added ? 'disabled' : ''}
-          onchange="preBills[${i}].date = this.value" />
-      </td>
-      <td>${statusHtml}</td>
+      <td><input type="date" class="date-input" value="${b.bill_date}" ${dimmed?'disabled':''} onchange="saveDateChange('${b.id}',this.value)" /></td>
+      <td>${st}</td>
     </tr>`;
   }).join('');
-
   updateSelectedCount();
 }
 
+async function saveDateChange(id, newDate) {
+  await _supabase.from('pre_bills').update({ bill_date: newDate }).eq('id', id);
+  const b = preBills.find(x => x.id === id); if (b) b.bill_date = newDate;
+}
 function toggleAll(checked) {
   document.querySelectorAll('.pb-check:not(:disabled)').forEach(cb => cb.checked = checked);
   updateSelectedCount();
 }
-
 function updateSelectedCount() {
   const n = document.querySelectorAll('.pb-check:checked').length;
-  document.getElementById('selected-count').textContent = `${n} bill${n !== 1 ? 's' : ''} selected`;
+  document.getElementById('selected-count').textContent = `${n} bill${n!==1?'s':''} selected`;
   document.getElementById('add-bills-btn').disabled = n === 0;
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-//  ADD SELECTED TO BILLS
-// ═══════════════════════════════════════════════════════════════════════
+// ── Add Selected to Bills ──────────────────────────────────────────────
 async function addSelectedToBills() {
   const checked = [...document.querySelectorAll('.pb-check:checked')];
   if (!checked.length) return;
-
   const btn = document.getElementById('add-bills-btn');
   btnLoading(btn, true, '✅ Add Selected to Bills');
-
   let ok = 0, fail = 0;
 
   for (const cb of checked) {
-    const idx = parseInt(cb.dataset.idx);
-    const b   = preBills[idx];
-    if (!b || !b.store_id) continue;
-
+    const b = preBills[parseInt(cb.dataset.idx)];
+    if (!b?.store_id) continue;
     const { error } = await _supabase.from('bills').insert({
-      bill_no:      b.bill_no,
-      bill_date:    b.date,
-      store_id:     b.store_id,
-      total_amount: b.amount
+      bill_no: b.bill_no, bill_date: b.bill_date, store_id: b.store_id, total_amount: b.amount
     });
-
     if (error) {
-      preBills[idx].errMsg = error.message.includes('unique') ? 'Duplicate bill no.' : 'Insert failed';
+      await _supabase.from('pre_bills').update({ status:'error', err_msg: error.message.includes('unique')?'Duplicate bill no.':'Insert failed' }).eq('id', b.id);
       fail++;
     } else {
-      preBills[idx].added = true;
+      await _supabase.from('pre_bills').update({ status: 'added' }).eq('id', b.id);
       ok++;
     }
   }
 
   btnLoading(btn, false, '✅ Add Selected to Bills');
-
-  if (ok)   showToast(`${ok} bill${ok > 1 ? 's' : ''} added to Bills ✅`, 'success');
-  if (fail) showToast(`${fail} bill${fail > 1 ? 's' : ''} failed (see table)`, 'error');
-
+  if (ok)   showToast(`${ok} bill${ok>1?'s':''} added to Bills ✅`, 'success');
+  if (fail) showToast(`${fail} failed — see table`, 'error');
   document.getElementById('select-all').checked = false;
-  saveToStorage();   // ← persist updated added/error states
-  renderPreBillTable();
+  await loadPreBills();
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-//  CLEAR ALL
-// ═══════════════════════════════════════════════════════════════════════
-function clearAll() {
-  if (!confirm('Clear all extracted pre-bills? This cannot be undone.')) return;
-  queuedFiles = [];
-  preBills    = [];
-  localStorage.removeItem(LS_KEY);   // ← wipe storage too
-  renderChips();
+// ── Clear All (deletes from DB) ────────────────────────────────────────
+async function clearAll() {
+  if (!confirm('Delete ALL pre-bills from the database? This cannot be undone.')) return;
+  const { error } = await _supabase.from('pre_bills').delete().in('status',['matched','notfound','added','error']);
+  if (error) { showToast('Failed to clear: ' + error.message, 'error'); return; }
+  queuedFiles = []; preBills = []; renderChips();
   document.getElementById('prebill-card').style.display = 'none';
-  document.getElementById('clear-btn').style.display = 'none';
-  document.getElementById('extract-btn').disabled = true;
-  document.getElementById('select-all').checked = false;
+  document.getElementById('clear-btn').style.display   = 'none';
+  document.getElementById('extract-btn').disabled       = true;
+  document.getElementById('select-all').checked         = false;
+  showToast('Pre-bills cleared from database', 'success');
 }
 </script>
 </body>
