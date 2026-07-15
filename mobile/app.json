@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "CollectPro",
+    "slug": "collectpro-employee",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#081425",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.dhanalakshmi.collectpro"
+    },
+    "android": {
+      "package": "com.dhanalakshmi.collectpro",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png",
+        "backgroundColor": "#0ea5e9"
+      },
+      "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.INTERNET"
+      ]
+    },
+    "plugins": [
+      "expo-document-picker",
+      "expo-file-system",
+      "expo-secure-store"
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "157ec729-1703-425c-979f-81935100e767"
+      }
+    }
+  }
+}
