@@ -180,7 +180,7 @@ async function loadDailyReport() {
 async function loadOutstanding() {
   const { data } = await _supabase
     .from('bills')
-    .select('bill_no, bill_date, total_amount, paid_amount, balance, status, stores(name)')
+    .select('id, bill_no, bill_date, total_amount, paid_amount, balance, status, stores(name)')
     .neq('status', 'paid')
     .order('balance', { ascending: false });
 
