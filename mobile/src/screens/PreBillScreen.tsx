@@ -5,7 +5,7 @@ import {
   ActivityIndicator, Alert, ScrollView,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy'; // ✅ Fix 3: use legacy API
 import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';

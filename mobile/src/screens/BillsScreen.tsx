@@ -3,12 +3,14 @@ import React, { useState, useCallback } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, StyleSheet,
   TextInput, ScrollView, Modal, ActivityIndicator, Alert,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
 
-type Bill = { id: string; bill_no: string; bill_date: string; total_amount: number; paid_amount: number; balance: number; status: string; stores: { name: string } | null; };
+type Bill  = { id: string; bill_no: string; bill_date: string; total_amount: number; paid_amount: number; balance: number; status: string; stores: { name: string } | null; };
+type Store = { id: string; name: string; route: string; };
 
 export default function BillsScreen() {
   const [bills,        setBills]        = useState<Bill[]>([]);
@@ -20,18 +22,29 @@ export default function BillsScreen() {
   const [history,      setHistory]      = useState<any[]>([]);
   const [histLoading,  setHistLoading]  = useState(false);
   const [addModal,     setAddModal]     = useState(false);
-  const [stores,       setStores]       = useState<any[]>([]);
-  const [form,         setForm]         = useState({ bill_no:'', bill_date: new Date().toISOString().split('T')[0], store_id:'', total_amount:'' });
+  const [stores,       setStores]       = useState<Store[]>([]);
   const [saving,       setSaving]       = useState(false);
+
+  // ✅ Fix 2: Add Bill form with store search + route filter
+  const [form,          setForm]          = useState({ bill_no: '', bill_date: new Date().toISOString().split('T')[0], store_id: '', total_amount: '' });
+  const [storeSearch,   setStoreSearch]   = useState('');
+  const [storeRoute,    setStoreRoute]    = useState('All');
+  const [routes,        setRoutes]        = useState<string[]>([]);
+  const [filteredStores, setFilteredStores] = useState<Store[]>([]);
 
   const load = async () => {
     const [billsRes, storesRes] = await Promise.all([
-      supabase.from('bills').select('*,stores(name)').order('bill_date',{ascending:false}),
-      supabase.from('stores').select('id,name').eq('is_active',true).order('name'),
+      supabase.from('bills').select('*,stores(name)').order('bill_date', { ascending: false }),
+      supabase.from('stores').select('id,name,route').eq('is_active', true).order('name'),
     ]);
-    setBills(billsRes.data || []);
-    setFiltered(billsRes.data || []);
-    setStores(storesRes.data || []);
+    const billData  = billsRes.data  || [];
+    const storeData = storesRes.data || [];
+    setBills(billData);
+    setFiltered(billData);
+    setStores(storeData);
+    setFilteredStores(storeData);
+    const uniqueRoutes = [...new Set(storeData.map((s: any) => s.route).filter(Boolean))] as string[];
+    setRoutes(uniqueRoutes);
     setLoading(false);
   };
 
@@ -46,25 +59,40 @@ export default function BillsScreen() {
   const onSearch = (q: string) => { setSearch(q); applyFilter(bills, q, statusFilter); };
   const onStatus = (st: string) => { setStatusFilter(st); applyFilter(bills, search, st); };
 
+  const filterStores = (q: string, route: string) => {
+    let r = stores;
+    if (route !== 'All') r = r.filter(s => s.route === route);
+    if (q) r = r.filter(s => s.name.toLowerCase().includes(q.toLowerCase()));
+    setFilteredStores(r);
+  };
+  const onStoreSearch = (q: string) => { setStoreSearch(q); filterStores(q, storeRoute); };
+  const onStoreRoute  = (r: string) => { setStoreRoute(r); filterStores(storeSearch, r); };
+
   const openHistory = async (bill: Bill) => {
     setHistoryBill(bill); setHistLoading(true);
-    const { data } = await supabase.from('collections').select('amount_collected,collected_at,profiles(name)').eq('bill_id', bill.id).order('collected_at',{ascending:false});
+    const { data } = await supabase.from('collections').select('amount_collected,collected_at,profiles(name)').eq('bill_id', bill.id).order('collected_at', { ascending: false });
     setHistory(data || []);
     setHistLoading(false);
   };
 
+  const openAddModal = () => {
+    setForm({ bill_no: '', bill_date: new Date().toISOString().split('T')[0], store_id: '', total_amount: '' });
+    setStoreSearch(''); setStoreRoute('All'); setFilteredStores(stores);
+    setAddModal(true);
+  };
+
   const saveBill = async () => {
-    if (!form.bill_no || !form.store_id || !form.total_amount) { Alert.alert('Error','Fill all required fields'); return; }
+    if (!form.bill_no || !form.store_id || !form.total_amount) { Alert.alert('Error', 'Fill all required fields'); return; }
     setSaving(true);
     const { error } = await supabase.from('bills').insert({ bill_no: form.bill_no, bill_date: form.bill_date, store_id: form.store_id, total_amount: parseFloat(form.total_amount) });
     if (error) { Alert.alert('Error', error.message.includes('unique') ? 'Bill number already exists' : error.message); setSaving(false); return; }
-    setAddModal(false); setForm({ bill_no:'', bill_date: new Date().toISOString().split('T')[0], store_id:'', total_amount:'' });
+    setAddModal(false);
     setSaving(false); load();
   };
 
   const statusColor = (s: string) => s === 'paid' ? colors.success : s === 'partial' ? colors.warning : colors.danger;
-  const fmtINR = (n: number) => '₹' + (n || 0).toLocaleString('en-IN');
-  const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+  const fmtINR  = (n: number) => '₹' + (n || 0).toLocaleString('en-IN');
+  const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
   const renderBill = ({ item }: { item: Bill }) => (
     <View style={s.billCard}>
@@ -87,17 +115,17 @@ export default function BillsScreen() {
     </View>
   );
 
+  const selectedStore = stores.find(s => s.id === form.store_id);
+
   return (
     <View style={s.root}>
-      {/* Search */}
+      {/* ✅ Fix 1: Proper search + filter spacing */}
       <View style={s.searchWrap}>
         <Text style={s.searchIcon}>🔍</Text>
         <TextInput style={s.searchInput} placeholder="Search bill no or store..." placeholderTextColor={colors.textDim} value={search} onChangeText={onSearch} />
       </View>
-
-      {/* Status filters */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 44 }} contentContainerStyle={s.filterRow}>
-        {['All','Pending','Partial','Paid'].map(st => (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filterScroll} contentContainerStyle={s.filterRow}>
+        {['All', 'Pending', 'Partial', 'Paid'].map(st => (
           <TouchableOpacity key={st} style={[s.filterChip, statusFilter === st && s.filterChipActive]} onPress={() => onStatus(st)}>
             <Text style={[s.filterChipText, statusFilter === st && { color: '#fff' }]}>{st}</Text>
           </TouchableOpacity>
@@ -106,10 +134,9 @@ export default function BillsScreen() {
 
       {loading
         ? <View style={s.center}><ActivityIndicator color={colors.accent} /></View>
-        : <FlatList data={filtered} keyExtractor={i => i.id} renderItem={renderBill} contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: 80 }} />}
+        : <FlatList data={filtered} keyExtractor={i => i.id} renderItem={renderBill} contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 80 }} />}
 
-      {/* Add Bill FAB */}
-      <TouchableOpacity style={s.fab} onPress={() => setAddModal(true)}>
+      <TouchableOpacity style={s.fab} onPress={openAddModal}>
         <Text style={s.fabText}>+ Add Bill</Text>
       </TouchableOpacity>
 
@@ -120,17 +147,19 @@ export default function BillsScreen() {
             <View style={s.handle} />
             <Text style={s.modalTitle}>Payment History</Text>
             <Text style={s.modalSub}>{historyBill?.bill_no} · {historyBill?.stores?.name}</Text>
-            {histLoading ? <ActivityIndicator color={colors.accent} style={{ marginTop: 20 }} /> : history.length === 0
-              ? <Text style={s.emptyText}>No payments recorded</Text>
-              : history.map((h, i) => (
-                <View key={i} style={s.histRow}>
-                  <View>
-                    <Text style={s.histName}>{(h.profiles as any)?.name || 'Unknown'}</Text>
-                    <Text style={s.histDate}>{fmtDate(h.collected_at)}</Text>
+            <ScrollView>
+              {histLoading ? <ActivityIndicator color={colors.accent} style={{ marginTop: 20 }} /> : history.length === 0
+                ? <Text style={s.emptyText}>No payments recorded</Text>
+                : history.map((h, i) => (
+                  <View key={i} style={s.histRow}>
+                    <View>
+                      <Text style={s.histName}>{(h.profiles as any)?.name || 'Unknown'}</Text>
+                      <Text style={s.histDate}>{fmtDate(h.collected_at)}</Text>
+                    </View>
+                    <Text style={s.histAmt}>{fmtINR(h.amount_collected)}</Text>
                   </View>
-                  <Text style={s.histAmt}>{fmtINR(h.amount_collected)}</Text>
-                </View>
-              ))}
+                ))}
+            </ScrollView>
             <TouchableOpacity style={s.closeBtn} onPress={() => setHistoryBill(null)}>
               <Text style={s.closeBtnText}>Close</Text>
             </TouchableOpacity>
@@ -138,91 +167,148 @@ export default function BillsScreen() {
         </View>
       </Modal>
 
-      {/* Add Bill Modal */}
-      <Modal visible={addModal} transparent animationType="slide" onRequestClose={() => setAddModal(false)}>
-        <View style={s.overlay}>
-          <View style={s.modalCard}>
-            <View style={s.handle} />
-            <Text style={s.modalTitle}>Add New Bill</Text>
-            {[
-              { label: 'INVOICE NO *', key: 'bill_no', placeholder: 'e.g. W08A500804' },
-              { label: 'BILL DATE',    key: 'bill_date', placeholder: 'YYYY-MM-DD' },
-              { label: 'TOTAL AMOUNT *', key: 'total_amount', placeholder: '0.00', keyboardType: 'decimal-pad' },
-            ].map(f => (
-              <View key={f.key} style={{ marginBottom: 14 }}>
-                <Text style={s.label}>{f.label}</Text>
-                <TextInput style={s.formInput} placeholder={f.placeholder} placeholderTextColor={colors.textDim}
-                  value={(form as any)[f.key]} onChangeText={v => setForm(p => ({ ...p, [f.key]: v }))}
-                  keyboardType={(f as any).keyboardType || 'default'} />
+      {/* ✅ Fix 2: Full-screen Add Bill Modal with store search + route filter */}
+      <Modal visible={addModal} animationType="slide" onRequestClose={() => setAddModal(false)}>
+        <KeyboardAvoidingView style={s.fullModal} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          {/* Header */}
+          <View style={s.fullModalHeader}>
+            <TouchableOpacity onPress={() => setAddModal(false)} style={s.backBtn}>
+              <Text style={s.backBtnText}>✕</Text>
+            </TouchableOpacity>
+            <Text style={s.fullModalTitle}>Add New Bill</Text>
+            <TouchableOpacity style={[s.saveBtnHeader, saving && { opacity: 0.6 }]} onPress={saveBill} disabled={saving}>
+              {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.saveBtnHeaderText}>Save</Text>}
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
+            {/* Invoice No */}
+            <Text style={s.label}>INVOICE NO *</Text>
+            <TextInput style={[s.formInput, { marginBottom: 16 }]} placeholder="e.g. W08A500804" placeholderTextColor={colors.textDim}
+              value={form.bill_no} onChangeText={v => setForm(p => ({ ...p, bill_no: v }))} autoCapitalize="characters" />
+
+            {/* Bill Date */}
+            <Text style={s.label}>BILL DATE</Text>
+            <TextInput style={[s.formInput, { marginBottom: 16 }]} placeholder="YYYY-MM-DD" placeholderTextColor={colors.textDim}
+              value={form.bill_date} onChangeText={v => setForm(p => ({ ...p, bill_date: v }))} />
+
+            {/* Total Amount */}
+            <Text style={s.label}>TOTAL AMOUNT *</Text>
+            <TextInput style={[s.formInput, { marginBottom: 20 }]} placeholder="0.00" placeholderTextColor={colors.textDim}
+              value={form.total_amount} onChangeText={v => setForm(p => ({ ...p, total_amount: v }))} keyboardType="decimal-pad" />
+
+            {/* Store Search */}
+            <Text style={s.label}>SELECT STORE *</Text>
+            {selectedStore && (
+              <View style={s.selectedStoreBadge}>
+                <Text style={s.selectedStoreText}>✓ {selectedStore.name}</Text>
+                <TouchableOpacity onPress={() => setForm(p => ({ ...p, store_id: '' }))}>
+                  <Text style={s.clearStore}>✕</Text>
+                </TouchableOpacity>
               </View>
-            ))}
-            <Text style={s.label}>STORE *</Text>
-            <ScrollView style={{ maxHeight: 120, marginBottom: 16 }}>
-              {stores.map(st => (
-                <TouchableOpacity key={st.id} style={[s.storePick, form.store_id === st.id && s.storePickActive]} onPress={() => setForm(p => ({ ...p, store_id: st.id }))}>
-                  <Text style={[s.storePickText, form.store_id === st.id && { color: '#fff' }]}>{st.name}</Text>
+            )}
+
+            <View style={s.storeSearchWrap}>
+              <Text style={s.searchIcon}>🔍</Text>
+              <TextInput style={s.storeSearchInput} placeholder="Search store name..." placeholderTextColor={colors.textDim}
+                value={storeSearch} onChangeText={onStoreSearch} />
+            </View>
+
+            {/* Route filter for stores */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }} contentContainerStyle={{ gap: 8, paddingRight: 4 }}>
+              {['All', ...routes].map(r => (
+                <TouchableOpacity key={r} style={[s.filterChip, storeRoute === r && s.filterChipActive]} onPress={() => onStoreRoute(r)}>
+                  <Text style={[s.filterChipText, storeRoute === r && { color: '#fff' }]}>{r}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <View style={s.modalBtns}>
-              <TouchableOpacity style={s.cancelBtn} onPress={() => setAddModal(false)}>
-                <Text style={s.cancelBtnText}>Cancel</Text>
+
+            {/* Store list */}
+            {filteredStores.map(st => (
+              <TouchableOpacity key={st.id}
+                style={[s.storePick, form.store_id === st.id && s.storePickActive]}
+                onPress={() => setForm(p => ({ ...p, store_id: st.id }))}>
+                <Text style={[s.storePickText, form.store_id === st.id && { color: '#fff', fontWeight: '700' }]}>{st.name}</Text>
+                {st.route ? <Text style={[s.storePickRoute, form.store_id === st.id && { color: 'rgba(255,255,255,0.7)' }]}>{st.route}</Text> : null}
               </TouchableOpacity>
-              <TouchableOpacity style={[s.saveBtn, saving && { opacity: 0.6 }]} onPress={saveBill} disabled={saving}>
-                {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveBtnText}>Save Bill</Text>}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
+            ))}
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root:           { flex: 1, backgroundColor: colors.bg },
-  center:         { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  searchWrap:     { flexDirection: 'row', alignItems: 'center', margin: 16, marginBottom: 8, backgroundColor: colors.bgInput, borderRadius: 14, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.border },
-  searchIcon:     { fontSize: 16, marginRight: 8 },
-  searchInput:    { flex: 1, color: colors.text, fontSize: 14 },
-  filterRow:      { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
-  filterChip:     { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border },
+  root:             { flex: 1, backgroundColor: colors.bg },
+  center:           { flex: 1, alignItems: 'center', justifyContent: 'center' },
+
+  // ✅ Fix 1: Proper spacing
+  searchWrap:       { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 12, marginBottom: 10, backgroundColor: colors.bgInput, borderRadius: 14, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.border },
+  searchIcon:       { fontSize: 16, marginRight: 8 },
+  searchInput:      { flex: 1, color: colors.text, fontSize: 14 },
+  filterScroll:     { flexGrow: 0, marginBottom: 8 },
+  filterRow:        { paddingHorizontal: 16, paddingVertical: 4, gap: 8 },
+  filterChip:       { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border },
   filterChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-  filterChipText: { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
-  billCard:       { backgroundColor: colors.bgCard, borderRadius: 16, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
-  billTop:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  billNo:         { fontSize: 15, fontWeight: '800', color: colors.accent, fontFamily: 'monospace' },
-  badge:          { borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3 },
-  badgeText:      { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
-  storeName:      { fontSize: 14, color: colors.text, fontWeight: '600', marginBottom: 2 },
-  billDate:       { fontSize: 12, color: colors.textMuted, marginBottom: 12 },
-  billAmts:       { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
-  amtLabel:       { fontSize: 9, color: colors.textDim, letterSpacing: 0.8, marginBottom: 2 },
-  amtVal:         { fontSize: 14, fontWeight: '700', color: colors.text },
-  histBtn:        { borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
-  histBtnText:    { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
-  fab:            { position: 'absolute', bottom: 24, right: 20, backgroundColor: colors.accent, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 13, elevation: 6, shadowColor: colors.accent, shadowOpacity: 0.5, shadowRadius: 8 },
-  fabText:        { color: '#fff', fontWeight: '700', fontSize: 14 },
-  overlay:        { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
-  modalCard:      { backgroundColor: colors.bgCardHigh, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%' },
-  handle:         { width: 40, height: 4, backgroundColor: colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
-  modalTitle:     { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 4 },
-  modalSub:       { fontSize: 13, color: colors.textMuted, marginBottom: 16 },
-  histRow:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
-  histName:       { fontSize: 14, color: colors.text, fontWeight: '600' },
-  histDate:       { fontSize: 12, color: colors.textMuted },
-  histAmt:        { fontSize: 15, fontWeight: '700', color: colors.success },
-  emptyText:      { color: colors.textMuted, textAlign: 'center', marginTop: 20 },
-  closeBtn:       { marginTop: 20, borderRadius: 14, height: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
-  closeBtnText:   { color: colors.textMuted, fontWeight: '600' },
-  label:          { fontSize: 10, fontWeight: '600', color: colors.textDim, letterSpacing: 1.2, marginBottom: 6 },
-  formInput:      { backgroundColor: colors.bgInput, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, height: 48, color: colors.text, fontSize: 15 },
-  storePick:      { padding: 10, borderRadius: 8, marginBottom: 4, borderWidth: 1, borderColor: colors.border },
-  storePickActive:{ backgroundColor: colors.accent, borderColor: colors.accent },
-  storePickText:  { color: colors.textMuted, fontSize: 13 },
-  modalBtns:      { flexDirection: 'row', gap: 12, marginTop: 8 },
-  cancelBtn:      { flex: 1, borderRadius: 14, height: 50, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
-  cancelBtnText:  { color: colors.textMuted, fontWeight: '600' },
-  saveBtn:        { flex: 2, backgroundColor: colors.accent, borderRadius: 14, height: 50, alignItems: 'center', justifyContent: 'center' },
-  saveBtnText:    { color: '#fff', fontWeight: '700', fontSize: 15 },
+  filterChipText:   { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
+
+  billCard:         { backgroundColor: colors.bgCard, borderRadius: 16, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
+  billTop:          { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  billNo:           { fontSize: 15, fontWeight: '800', color: colors.accent, fontFamily: 'monospace' },
+  badge:            { borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3 },
+  badgeText:        { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
+  storeName:        { fontSize: 14, color: colors.text, fontWeight: '600', marginBottom: 2 },
+  billDate:         { fontSize: 12, color: colors.textMuted, marginBottom: 12 },
+  billAmts:         { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
+  amtLabel:         { fontSize: 9, color: colors.textDim, letterSpacing: 0.8, marginBottom: 2 },
+  amtVal:           { fontSize: 14, fontWeight: '700', color: colors.text },
+  histBtn:          { borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
+  histBtnText:      { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
+  fab:              { position: 'absolute', bottom: 24, right: 20, backgroundColor: colors.accent, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 13, elevation: 6, shadowColor: colors.accent, shadowOpacity: 0.5, shadowRadius: 8 },
+  fabText:          { color: '#fff', fontWeight: '700', fontSize: 14 },
+
+  // History Modal
+  overlay:          { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+  modalCard:        { backgroundColor: colors.bgCardHigh, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '80%' },
+  handle:           { width: 40, height: 4, backgroundColor: colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
+  modalTitle:       { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 4 },
+  modalSub:         { fontSize: 13, color: colors.textMuted, marginBottom: 16 },
+  histRow:          { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
+  histName:         { fontSize: 14, color: colors.text, fontWeight: '600' },
+  histDate:         { fontSize: 12, color: colors.textMuted },
+  histAmt:          { fontSize: 15, fontWeight: '700', color: colors.success },
+  emptyText:        { color: colors.textMuted, textAlign: 'center', marginTop: 20 },
+  closeBtn:         { marginTop: 20, borderRadius: 14, height: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
+  closeBtnText:     { color: colors.textMuted, fontWeight: '600' },
+
+  // ✅ Fix 2: Full-screen Add Bill
+  fullModal:        { flex: 1, backgroundColor: colors.bg },
+  fullModalHeader:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 52, paddingBottom: 16, backgroundColor: colors.bgCard, borderBottomWidth: 1, borderBottomColor: colors.border },
+  backBtn:          { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.bgInput, alignItems: 'center', justifyContent: 'center' },
+  backBtnText:      { color: colors.text, fontSize: 16 },
+  fullModalTitle:   { fontSize: 17, fontWeight: '700', color: colors.text },
+  saveBtnHeader:    { backgroundColor: colors.accent, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 8 },
+  saveBtnHeaderText:{ color: '#fff', fontWeight: '700', fontSize: 14 },
+
+  label:            { fontSize: 10, fontWeight: '600', color: colors.textDim, letterSpacing: 1.2, marginBottom: 6 },
+  formInput:        { backgroundColor: colors.bgInput, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, height: 50, color: colors.text, fontSize: 15 },
+
+  selectedStoreBadge: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.accentSoft, borderRadius: 10, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: colors.accent },
+  selectedStoreText:  { color: colors.accent, fontWeight: '700', fontSize: 14, flex: 1 },
+  clearStore:         { color: colors.accent, fontSize: 16, paddingLeft: 8 },
+
+  storeSearchWrap:    { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgInput, borderRadius: 12, paddingHorizontal: 12, height: 44, borderWidth: 1, borderColor: colors.border, marginBottom: 10 },
+  storeSearchInput:   { flex: 1, color: colors.text, fontSize: 14 },
+
+  storePick:          { padding: 14, borderRadius: 12, marginBottom: 6, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgCard, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  storePickActive:    { backgroundColor: colors.accent, borderColor: colors.accent },
+  storePickText:      { color: colors.text, fontSize: 14 },
+  storePickRoute:     { color: colors.textDim, fontSize: 11 },
+
+  modalBtns:          { flexDirection: 'row', gap: 12, marginTop: 8 },
+  cancelBtn:          { flex: 1, borderRadius: 14, height: 50, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
+  cancelBtnText:      { color: colors.textMuted, fontWeight: '600' },
+  saveBtn:            { flex: 2, backgroundColor: colors.accent, borderRadius: 14, height: 50, alignItems: 'center', justifyContent: 'center' },
+  saveBtnText:        { color: '#fff', fontWeight: '700', fontSize: 15 },
 });
