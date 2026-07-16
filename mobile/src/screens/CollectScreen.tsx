@@ -1,0 +1,191 @@
+// src/screens/CollectScreen.tsx
+import React, { useState, useCallback, useRef } from 'react';
+import {
+  View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet,
+  Modal, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform, Alert,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { supabase } from '../lib/supabase';
+import { colors } from '../theme/colors';
+
+type Store = { id: string; name: string; route: string; store_code: string; pendingBalance: number; };
+
+export default function CollectScreen() {
+  const [stores,       setStores]       = useState<Store[]>([]);
+  const [filtered,     setFiltered]     = useState<Store[]>([]);
+  const [routes,       setRoutes]       = useState<string[]>([]);
+  const [activeRoute,  setActiveRoute]  = useState('All');
+  const [search,       setSearch]       = useState('');
+  const [loading,      setLoading]      = useState(true);
+  const [modalStore,   setModalStore]   = useState<Store | null>(null);
+  const [amount,       setAmount]       = useState('');
+  const [colDate,      setColDate]      = useState(new Date().toISOString().split('T')[0]);
+  const [saving,       setSaving]       = useState(false);
+  const [userId,       setUserId]       = useState('');
+
+  const load = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) setUserId(user.id);
+
+    const [storesRes, billsRes] = await Promise.all([
+      supabase.from('stores').select('id,name,route,store_code').eq('is_active',true).order('name'),
+      supabase.from('bills').select('store_id,balance').neq('status','paid'),
+    ]);
+
+    const pendBills = billsRes.data || [];
+    const storeList = (storesRes.data || []).map((st: any) => ({
+      ...st,
+      pendingBalance: pendBills.filter((b: any) => b.store_id === st.id).reduce((s: number, b: any) => s + (b.balance || 0), 0),
+    }));
+    setStores(storeList);
+    const uniqueRoutes = [...new Set(storeList.map((s: any) => s.route).filter(Boolean))];
+    setRoutes(uniqueRoutes as string[]);
+    applyFilter(storeList, search, activeRoute);
+    setLoading(false);
+  };
+
+  useFocusEffect(useCallback(() => { setLoading(true); load(); }, []));
+
+  const applyFilter = (list: Store[], q: string, route: string) => {
+    let r = list;
+    if (route !== 'All') r = r.filter(s => s.route === route);
+    if (q) r = r.filter(s => s.name.toLowerCase().includes(q.toLowerCase()) || (s.store_code || '').toLowerCase().includes(q.toLowerCase()));
+    setFiltered(r);
+  };
+
+  const onSearch = (q: string) => { setSearch(q); applyFilter(stores, q, activeRoute); };
+  const onRoute  = (r: string) => { setActiveRoute(r); applyFilter(stores, search, r); };
+
+  const handleCollect = async () => {
+    if (!amount || !modalStore) return;
+    const amt = parseFloat(amount);
+    if (isNaN(amt) || amt <= 0) { Alert.alert('Error', 'Enter a valid amount'); return; }
+
+    setSaving(true);
+    const { error } = await supabase.from('collections').insert({
+      store_id: modalStore.id, employee_id: userId,
+      amount_collected: amt, collected_at: colDate + 'T00:00:00.000Z',
+    });
+    if (error) { Alert.alert('Error', error.message); setSaving(false); return; }
+    setModalStore(null); setAmount(''); setSaving(false);
+    Alert.alert('✅ Success', `₹${amt.toLocaleString('en-IN')} collected from ${modalStore.name}`);
+    load();
+  };
+
+  const fmtINR = (n: number) => '₹' + n.toLocaleString('en-IN');
+
+  const renderStore = ({ item }: { item: Store }) => (
+    <View style={s.storeCard}>
+      <View style={s.storeInfo}>
+        <Text style={s.storeName}>{item.name}</Text>
+        <View style={s.storeRow}>
+          {item.store_code ? <Text style={s.code}>{item.store_code}</Text> : null}
+          {item.route ? <View style={s.routeChip}><Text style={s.routeText}>{item.route}</Text></View> : null}
+        </View>
+        {item.pendingBalance > 0
+          ? <Text style={s.pending}>Pending: {fmtINR(item.pendingBalance)}</Text>
+          : <Text style={s.cleared}>All Cleared ✓</Text>}
+      </View>
+      <TouchableOpacity style={s.collectBtn} onPress={() => { setModalStore(item); setAmount(''); setColDate(new Date().toISOString().split('T')[0]); }}>
+        <Text style={s.collectBtnText}>Collect</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  return (
+    <View style={s.root}>
+      {/* Search */}
+      <View style={s.searchWrap}>
+        <Text style={s.searchIcon}>🔍</Text>
+        <TextInput style={s.searchInput} placeholder="Search store name or code..." placeholderTextColor={colors.textDim} value={search} onChangeText={onSearch} />
+      </View>
+
+      {/* Route Filters */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.routeScroll} contentContainerStyle={s.routeRow}>
+        {['All', ...routes].map(r => (
+          <TouchableOpacity key={r} style={[s.routeChipBtn, activeRoute === r && s.routeChipActive]} onPress={() => onRoute(r)}>
+            <Text style={[s.routeChipBtnText, activeRoute === r && s.routeChipBtnActiveText]}>{r}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
+      {loading
+        ? <View style={s.center}><ActivityIndicator color={colors.accent} /></View>
+        : <FlatList data={filtered} keyExtractor={i => i.id} renderItem={renderStore} contentContainerStyle={{ padding: 16, paddingTop: 8 }} />}
+
+      {/* Collect Modal */}
+      <Modal visible={!!modalStore} animationType="slide" transparent onRequestClose={() => setModalStore(null)}>
+        <View style={s.modalOverlay}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <View style={s.modalCard}>
+              <View style={s.modalHandle} />
+              <Text style={s.modalTitle}>{modalStore?.name}</Text>
+              {(modalStore?.pendingBalance || 0) > 0
+                ? <Text style={s.modalBalance}>Pending: {fmtINR(modalStore?.pendingBalance || 0)}</Text>
+                : <Text style={s.modalCleared}>No pending balance</Text>}
+
+              <Text style={s.label}>AMOUNT COLLECTED</Text>
+              <View style={s.amtRow}>
+                <Text style={s.rupeeSign}>₹</Text>
+                <TextInput style={s.amtInput} placeholder="0.00" placeholderTextColor={colors.textDim} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" autoFocus />
+              </View>
+
+              <Text style={s.label}>DATE</Text>
+              <TextInput style={s.dateInput} value={colDate} onChangeText={setColDate} placeholder="YYYY-MM-DD" placeholderTextColor={colors.textDim} />
+
+              <View style={s.modalBtns}>
+                <TouchableOpacity style={s.cancelBtn} onPress={() => setModalStore(null)}>
+                  <Text style={s.cancelBtnText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[s.saveBtn, saving && { opacity: 0.6 }]} onPress={handleCollect} disabled={saving}>
+                  {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveBtnText}>Save Collection</Text>}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  root:              { flex: 1, backgroundColor: colors.bg },
+  center:            { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  searchWrap:        { flexDirection: 'row', alignItems: 'center', margin: 16, marginBottom: 8, backgroundColor: colors.bgInput, borderRadius: 14, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.border },
+  searchIcon:        { fontSize: 16, marginRight: 8 },
+  searchInput:       { flex: 1, color: colors.text, fontSize: 14 },
+  routeScroll:       { maxHeight: 44 },
+  routeRow:          { paddingHorizontal: 16, paddingBottom: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
+  routeChipBtn:      { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border },
+  routeChipActive:   { backgroundColor: colors.accent, borderColor: colors.accent },
+  routeChipBtnText:  { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
+  routeChipBtnActiveText: { color: '#fff' },
+  storeCard:         { backgroundColor: colors.bgCard, borderRadius: 16, padding: 16, marginBottom: 10, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border },
+  storeInfo:         { flex: 1 },
+  storeName:         { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 4 },
+  storeRow:          { flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 4 },
+  code:              { fontSize: 11, color: colors.accent, fontFamily: 'monospace' },
+  routeChip:         { backgroundColor: colors.bgHover, borderRadius: 20, paddingHorizontal: 8, paddingVertical: 2 },
+  routeText:         { fontSize: 10, color: colors.textMuted },
+  pending:           { fontSize: 12, color: colors.danger, fontWeight: '600' },
+  cleared:           { fontSize: 12, color: colors.success },
+  collectBtn:        { backgroundColor: colors.accent, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  collectBtnText:    { color: '#fff', fontWeight: '700', fontSize: 13 },
+  modalOverlay:      { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+  modalCard:         { backgroundColor: colors.bgCardHigh, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, borderWidth: 1, borderColor: colors.border },
+  modalHandle:       { width: 40, height: 4, backgroundColor: colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
+  modalTitle:        { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 4 },
+  modalBalance:      { fontSize: 14, color: colors.danger, fontWeight: '600', marginBottom: 20 },
+  modalCleared:      { fontSize: 14, color: colors.success, marginBottom: 20 },
+  label:             { fontSize: 10, fontWeight: '600', color: colors.textDim, letterSpacing: 1.2, marginBottom: 6 },
+  amtRow:            { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgInput, borderRadius: 12, borderWidth: 1, borderColor: colors.borderFocus, paddingHorizontal: 14, height: 56, marginBottom: 16 },
+  rupeeSign:         { fontSize: 20, color: colors.accent, fontWeight: '700', marginRight: 8 },
+  amtInput:          { flex: 1, color: colors.text, fontSize: 24, fontWeight: '700' },
+  dateInput:         { backgroundColor: colors.bgInput, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, height: 48, color: colors.text, fontSize: 15, marginBottom: 24 },
+  modalBtns:         { flexDirection: 'row', gap: 12 },
+  cancelBtn:         { flex: 1, borderRadius: 14, height: 50, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
+  cancelBtnText:     { color: colors.textMuted, fontWeight: '600' },
+  saveBtn:           { flex: 2, backgroundColor: colors.accent, borderRadius: 14, height: 50, alignItems: 'center', justifyContent: 'center' },
+  saveBtnText:       { color: '#fff', fontWeight: '700', fontSize: 15 },
+});
