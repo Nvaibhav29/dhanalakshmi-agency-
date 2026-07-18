@@ -10,19 +10,23 @@ import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
 
 type Store = { id: string; name: string; route: string; store_code: string; pendingBalance: number; };
+type Bill  = { id: string; bill_no: string; balance: number; total_amount: number; bill_date: string; };
 
 export default function CollectScreen() {
-  const [stores,      setStores]      = useState<Store[]>([]);
-  const [filtered,    setFiltered]    = useState<Store[]>([]);
-  const [routes,      setRoutes]      = useState<string[]>([]);
-  const [activeRoute, setActiveRoute] = useState('All');
-  const [search,      setSearch]      = useState('');
-  const [loading,     setLoading]     = useState(true);
-  const [modalStore,  setModalStore]  = useState<Store | null>(null);
-  const [amount,      setAmount]      = useState('');
-  const [colDate,     setColDate]     = useState(new Date().toISOString().split('T')[0]);
-  const [saving,      setSaving]      = useState(false);
-  const [userId,      setUserId]      = useState('');
+  const [stores,       setStores]       = useState<Store[]>([]);
+  const [filtered,     setFiltered]     = useState<Store[]>([]);
+  const [routes,       setRoutes]       = useState<string[]>([]);
+  const [activeRoute,  setActiveRoute]  = useState('All');
+  const [search,       setSearch]       = useState('');
+  const [loading,      setLoading]      = useState(true);
+  const [modalStore,   setModalStore]   = useState<Store | null>(null);
+  const [storeBills,   setStoreBills]   = useState<Bill[]>([]);
+  const [billsLoading, setBillsLoading] = useState(false);
+  const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
+  const [amount,       setAmount]       = useState('');
+  const [colDate,      setColDate]      = useState(new Date().toISOString().split('T')[0]);
+  const [saving,       setSaving]       = useState(false);
+  const [userId,       setUserId]       = useState('');
 
   const load = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -41,7 +45,6 @@ export default function CollectScreen() {
         .reduce((s: number, b: any) => s + (b.balance || 0), 0),
     }));
 
-    // ✅ Fix 5: Sort — pending balance stores first, then alphabetically
     storeList.sort((a, b) => {
       if (b.pendingBalance !== a.pendingBalance) return b.pendingBalance - a.pendingBalance;
       return a.name.localeCompare(b.name);
@@ -69,30 +72,63 @@ export default function CollectScreen() {
   const onSearch = (q: string) => { setSearch(q); applyFilter(stores, q, activeRoute); };
   const onRoute  = (r: string) => { setActiveRoute(r); applyFilter(stores, search, r); };
 
-  const openCollect = (store: Store) => {
+  const openCollect = async (store: Store) => {
     setModalStore(store);
     setAmount('');
+    setSelectedBill(null);
+    setStoreBills([]);
     setColDate(new Date().toISOString().split('T')[0]);
+
+    // Load pending bills for this store
+    setBillsLoading(true);
+    const { data } = await supabase
+      .from('bills')
+      .select('id,bill_no,balance,total_amount,bill_date')
+      .eq('store_id', store.id)
+      .neq('status', 'paid')
+      .order('bill_date', { ascending: true });
+
+    const bills = data || [];
+    setStoreBills(bills);
+    // Auto-select if only one bill
+    if (bills.length === 1) setSelectedBill(bills[0]);
+    setBillsLoading(false);
   };
 
   const handleCollect = async () => {
     if (!amount || !modalStore) return;
+    if (!selectedBill) { Alert.alert('Select Bill', 'Please select which bill you are collecting for'); return; }
     const amt = parseFloat(amount);
     if (isNaN(amt) || amt <= 0) { Alert.alert('Error', 'Enter a valid amount'); return; }
+    if (amt > selectedBill.balance) {
+      Alert.alert('Warning', `Amount ₹${amt} exceeds bill balance ₹${selectedBill.balance}. Continue?`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Continue', onPress: () => doSave(amt) },
+      ]);
+      return;
+    }
+    doSave(amt);
+  };
+
+  const doSave = async (amt: number) => {
+    if (!modalStore || !selectedBill) return;
     Keyboard.dismiss();
     setSaving(true);
     const { error } = await supabase.from('collections').insert({
-      store_id: modalStore.id, employee_id: userId,
+      store_id:         modalStore.id,
+      bill_id:          selectedBill.id,
+      employee_id:      userId,
       amount_collected: amt,
-      collected_at: colDate + 'T00:00:00.000Z',
+      collected_at:     colDate + 'T00:00:00.000Z',
     });
     if (error) { Alert.alert('Error', error.message); setSaving(false); return; }
     setModalStore(null); setAmount(''); setSaving(false);
-    Alert.alert('✅ Success', `₹${amt.toLocaleString('en-IN')} collected from ${modalStore.name}`);
+    Alert.alert('✅ Collected', `₹${amt.toLocaleString('en-IN')} collected from ${modalStore.name}\nBill: ${selectedBill.bill_no}`);
     load();
   };
 
-  const fmtINR = (n: number) => '₹' + n.toLocaleString('en-IN');
+  const fmtINR  = (n: number) => '₹' + n.toLocaleString('en-IN');
+  const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
   const renderStore = ({ item }: { item: Store }) => (
     <View style={s.storeCard}>
@@ -116,7 +152,6 @@ export default function CollectScreen() {
 
   return (
     <View style={s.root}>
-      {/* ✅ Fix 1: Proper spacing between search and filter */}
       <View style={s.searchWrap}>
         <Text style={s.searchIcon}>🔍</Text>
         <TextInput
@@ -128,22 +163,20 @@ export default function CollectScreen() {
         />
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={s.routeScroll}
-        contentContainerStyle={s.routeRow}
-      >
-        {['All', ...routes].map(r => (
-          <TouchableOpacity
-            key={r}
-            style={[s.routeChipBtn, activeRoute === r && s.routeChipActive]}
-            onPress={() => onRoute(r)}
-          >
-            <Text style={[s.routeChipBtnText, activeRoute === r && s.routeChipBtnActiveText]}>{r}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      {/* Route filter chips */}
+      <View style={s.routeScroll}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.routeRow}>
+          {['All', ...routes].map(r => (
+            <TouchableOpacity
+              key={r}
+              style={[s.routeChipBtn, activeRoute === r && s.routeChipActive]}
+              onPress={() => onRoute(r)}
+            >
+              <Text style={[s.routeChipBtnText, activeRoute === r && s.routeChipBtnActiveText]}>{r}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
 
       {loading
         ? <View style={s.center}><ActivityIndicator color={colors.accent} /></View>
@@ -154,7 +187,7 @@ export default function CollectScreen() {
             contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 24 }}
           />}
 
-      {/* ✅ Fix 4: Collect modal with proper keyboard handling */}
+      {/* Collect Modal */}
       <Modal visible={!!modalStore} animationType="slide" transparent onRequestClose={() => setModalStore(null)}>
         <KeyboardAvoidingView
           style={s.modalOverlay}
@@ -167,8 +200,32 @@ export default function CollectScreen() {
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <Text style={s.modalTitle}>{modalStore?.name}</Text>
               {(modalStore?.pendingBalance || 0) > 0
-                ? <Text style={s.modalBalance}>Pending: {fmtINR(modalStore?.pendingBalance || 0)}</Text>
+                ? <Text style={s.modalBalance}>Total Pending: {fmtINR(modalStore?.pendingBalance || 0)}</Text>
                 : <Text style={s.modalCleared}>No pending balance</Text>}
+
+              {/* Bill selector */}
+              <Text style={s.label}>SELECT BILL *</Text>
+              {billsLoading
+                ? <ActivityIndicator color={colors.accent} style={{ marginBottom: 16 }} />
+                : storeBills.length === 0
+                  ? <Text style={s.noBills}>No pending bills for this store</Text>
+                  : storeBills.map(b => (
+                    <TouchableOpacity
+                      key={b.id}
+                      style={[s.billPick, selectedBill?.id === b.id && s.billPickActive]}
+                      onPress={() => setSelectedBill(b)}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={[s.billPickNo, selectedBill?.id === b.id && { color: '#fff' }]}>{b.bill_no}</Text>
+                        <Text style={[s.billPickDate, selectedBill?.id === b.id && { color: 'rgba(255,255,255,0.7)' }]}>{fmtDate(b.bill_date)}</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={[s.billPickBal, selectedBill?.id === b.id && { color: '#fff' }]}>Balance: {fmtINR(b.balance)}</Text>
+                        <Text style={[s.billPickTotal, selectedBill?.id === b.id && { color: 'rgba(255,255,255,0.7)' }]}>Total: {fmtINR(b.total_amount)}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))
+              }
 
               <Text style={s.label}>AMOUNT COLLECTED</Text>
               <View style={s.amtRow}>
@@ -180,7 +237,6 @@ export default function CollectScreen() {
                   value={amount}
                   onChangeText={setAmount}
                   keyboardType="decimal-pad"
-                  autoFocus
                   returnKeyType="done"
                   onSubmitEditing={Keyboard.dismiss}
                 />
@@ -200,9 +256,9 @@ export default function CollectScreen() {
                   <Text style={s.cancelBtnText}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[s.saveBtn, saving && { opacity: 0.6 }]}
+                  style={[s.saveBtn, (saving || !selectedBill) && { opacity: 0.6 }]}
                   onPress={handleCollect}
-                  disabled={saving}
+                  disabled={saving || !selectedBill}
                 >
                   {saving
                     ? <ActivityIndicator color="#fff" />
@@ -222,11 +278,12 @@ const s = StyleSheet.create({
   root:               { flex: 1, backgroundColor: colors.bg },
   center:             { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
-  // ✅ Fix 1: Proper paddings
   searchWrap:         { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 14, marginBottom: 8, backgroundColor: colors.bgInput, borderRadius: 14, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.border },
   searchIcon:         { fontSize: 16, marginRight: 8 },
   searchInput:        { flex: 1, color: colors.text, fontSize: 14 },
-  routeScroll:        { flexGrow: 0, marginBottom: 10, minHeight: 46 },
+
+  // ✅ Fixed: wrap in View with fixed height to guarantee chips are never clipped
+  routeScroll:        { height: 46, marginBottom: 10 },
   routeRow:           { paddingHorizontal: 16, paddingVertical: 6, gap: 8, flexDirection: 'row', alignItems: 'center' },
   routeChipBtn:       { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border },
   routeChipActive:    { backgroundColor: colors.accent, borderColor: colors.accent },
@@ -248,12 +305,22 @@ const s = StyleSheet.create({
   // Modal
   modalOverlay:       { flex: 1, justifyContent: 'flex-end' },
   modalDismiss:       { flex: 1, backgroundColor: colors.overlay },
-  modalCard:          { backgroundColor: colors.bgCardHigh, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24, paddingTop: 16, paddingBottom: 8, borderWidth: 1, borderColor: colors.border, maxHeight: '85%' },
-  modalHandle:        { width: 40, height: 4, backgroundColor: colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
+  modalCard:          { backgroundColor: colors.bgCardHigh, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24, paddingTop: 16, paddingBottom: 8, borderWidth: 1, borderColor: colors.border, maxHeight: '90%' },
+  modalHandle:        { width: 40, height: 4, backgroundColor: colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   modalTitle:         { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 4 },
-  modalBalance:       { fontSize: 14, color: colors.danger, fontWeight: '600', marginBottom: 20 },
-  modalCleared:       { fontSize: 14, color: colors.success, marginBottom: 20 },
-  label:              { fontSize: 10, fontWeight: '600', color: colors.textDim, letterSpacing: 1.2, marginBottom: 6 },
+  modalBalance:       { fontSize: 14, color: colors.danger, fontWeight: '600', marginBottom: 16 },
+  modalCleared:       { fontSize: 14, color: colors.success, marginBottom: 16 },
+  label:              { fontSize: 10, fontWeight: '600', color: colors.textDim, letterSpacing: 1.2, marginBottom: 8, marginTop: 4 },
+  noBills:            { color: colors.textMuted, fontSize: 13, marginBottom: 16, fontStyle: 'italic' },
+
+  // Bill picker
+  billPick:           { backgroundColor: colors.bgCard, borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center' },
+  billPickActive:     { backgroundColor: colors.accent, borderColor: colors.accent },
+  billPickNo:         { fontSize: 14, fontWeight: '700', color: colors.accent, fontFamily: 'monospace' },
+  billPickDate:       { fontSize: 11, color: colors.textMuted },
+  billPickBal:        { fontSize: 13, fontWeight: '700', color: colors.danger },
+  billPickTotal:      { fontSize: 11, color: colors.textDim },
+
   amtRow:             { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgInput, borderRadius: 12, borderWidth: 1, borderColor: colors.borderFocus, paddingHorizontal: 14, height: 56, marginBottom: 16 },
   rupeeSign:          { fontSize: 20, color: colors.accent, fontWeight: '700', marginRight: 8 },
   amtInput:           { flex: 1, color: colors.text, fontSize: 24, fontWeight: '700' },
