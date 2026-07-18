@@ -34,6 +34,14 @@ function decodePDFString(s: string): string {
     .replace(/\\\\/g, '\\').replace(/\\(.)/g, '$1');
 }
 
+// React Native TextDecoder only supports utf-8, NOT latin1.
+// This helper maps each byte directly to a char — same as latin1 decoding.
+function bytesToStr(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return s;
+}
+
 function extractTextFromPDFBytes(bytes: Uint8Array): string {
   const parts: string[] = [];
   let pos = 0;
@@ -58,10 +66,10 @@ function extractTextFromPDFBytes(bytes: Uint8Array): string {
       try {
         // Most PDFs: FlateDecode (zlib)
         const dec = decompressSync(chunk);
-        text = new TextDecoder('latin1').decode(dec);
+        text = bytesToStr(dec);
       } catch {
-        // Uncompressed stream
-        text = new TextDecoder('latin1').decode(chunk);
+        // Uncompressed stream — read as-is
+        text = bytesToStr(chunk);
       }
       parts.push(text);
     }
