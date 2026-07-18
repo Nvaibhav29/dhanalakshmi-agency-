@@ -223,12 +223,12 @@ const s = StyleSheet.create({
   center:             { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
   // ✅ Fix 1: Proper paddings
-  searchWrap:         { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 12, marginBottom: 10, backgroundColor: colors.bgInput, borderRadius: 14, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.border },
+  searchWrap:         { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 14, marginBottom: 8, backgroundColor: colors.bgInput, borderRadius: 14, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.border },
   searchIcon:         { fontSize: 16, marginRight: 8 },
   searchInput:        { flex: 1, color: colors.text, fontSize: 14 },
-  routeScroll:        { flexGrow: 0, marginBottom: 8 },
-  routeRow:           { paddingHorizontal: 16, paddingVertical: 4, gap: 8, flexDirection: 'row', alignItems: 'center' },
-  routeChipBtn:       { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border },
+  routeScroll:        { flexGrow: 0, marginBottom: 10, minHeight: 46 },
+  routeRow:           { paddingHorizontal: 16, paddingVertical: 6, gap: 8, flexDirection: 'row', alignItems: 'center' },
+  routeChipBtn:       { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border },
   routeChipActive:    { backgroundColor: colors.accent, borderColor: colors.accent },
   routeChipBtnText:   { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
   routeChipBtnActiveText: { color: '#fff' },
