@@ -327,9 +327,21 @@ export default function PreBillScreen() {
     ]);
   };
 
+  const selectAll = () => {
+    const matchedIds = preBills.filter(b => b.status === 'matched').map(b => b.id);
+    if (selected.size === matchedIds.length) {
+      // all already selected → deselect all
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(matchedIds));
+    }
+  };
+
   const matched  = preBills.filter(b => b.status === 'matched').length;
   const notFound = preBills.filter(b => b.status === 'notfound').length;
   const added    = preBills.filter(b => b.status === 'added').length;
+
+  const allMatchedSelected = matched > 0 && preBills.filter(b => b.status === 'matched').every(b => selected.has(b.id));
 
   const renderBill = ({ item }: { item: PreBill }) => {
     const canSelect = item.status === 'matched';
@@ -369,11 +381,18 @@ export default function PreBillScreen() {
 
       {/* Summary chips */}
       {preBills.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.summaryRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.summaryRow}>
           <SumChip label="Total"     value={preBills.length} color={colors.accent}   />
           <SumChip label="Matched"   value={matched}         color={colors.success}  />
           <SumChip label="Not Found" value={notFound}        color={colors.warning}  />
           <SumChip label="Added"     value={added}           color={colors.textDim}  />
+          {matched > 0 && (
+            <TouchableOpacity style={[s.selectAllChip, allMatchedSelected && s.selectAllChipActive]} onPress={selectAll}>
+              <Text style={[s.clearChipText, allMatchedSelected && { color: '#fff' }]}>
+                {allMatchedSelected ? '✓ Deselect All' : '☑ Select All'}
+              </Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity style={s.clearChip} onPress={clearAll}><Text style={s.clearChipText}>🗑 Clear All</Text></TouchableOpacity>
         </ScrollView>
       )}
@@ -457,6 +476,8 @@ const s = StyleSheet.create({
   sumLabel:         { fontSize: 10, color: colors.textMuted },
   clearChip:        { backgroundColor: colors.dangerSoft, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 8, borderWidth: 1, borderColor: colors.danger + '44', justifyContent: 'center', alignItems: 'center', flexDirection: 'row', height: 56 },
   clearChipText:    { color: colors.danger, fontWeight: '600', fontSize: 12, lineHeight: 16 },
+  selectAllChip:    { backgroundColor: colors.accentSoft, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 8, borderWidth: 1, borderColor: colors.accent + '44', justifyContent: 'center', alignItems: 'center', height: 56 },
+  selectAllChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   empty:            { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40 },
   emptyIcon:        { fontSize: 48, marginBottom: 16 },
   emptyTitle:       { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 8 },
