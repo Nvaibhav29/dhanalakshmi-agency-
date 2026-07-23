@@ -124,13 +124,15 @@ export default function BillsScreen() {
         <Text style={s.searchIcon}>🔍</Text>
         <TextInput style={s.searchInput} placeholder="Search bill no or store..." placeholderTextColor={colors.textDim} value={search} onChangeText={onSearch} />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filterScroll} contentContainerStyle={s.filterRow}>
-        {['All', 'Pending', 'Partial', 'Paid'].map(st => (
-          <TouchableOpacity key={st} style={[s.filterChip, statusFilter === st && s.filterChipActive]} onPress={() => onStatus(st)}>
-            <Text style={[s.filterChipText, statusFilter === st && { color: '#fff' }]}>{st}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      <View style={s.filterScroll}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
+          {['All', 'Pending', 'Partial', 'Paid'].map(st => (
+            <TouchableOpacity key={st} style={[s.filterChip, statusFilter === st && s.filterChipActive]} onPress={() => onStatus(st)}>
+              <Text style={[s.filterChipText, statusFilter === st && { color: '#fff' }]}>{st}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
 
       {loading
         ? <View style={s.center}><ActivityIndicator color={colors.accent} /></View>
@@ -244,12 +246,12 @@ const s = StyleSheet.create({
   center:           { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
   // ✅ Fix 1: Proper spacing
-  searchWrap:       { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 12, marginBottom: 10, backgroundColor: colors.bgInput, borderRadius: 14, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.border },
+  searchWrap:       { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 14, marginBottom: 8, backgroundColor: colors.bgInput, borderRadius: 14, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: colors.border },
   searchIcon:       { fontSize: 16, marginRight: 8 },
   searchInput:      { flex: 1, color: colors.text, fontSize: 14 },
-  filterScroll:     { flexGrow: 0, marginBottom: 8 },
-  filterRow:        { paddingHorizontal: 16, paddingVertical: 4, gap: 8 },
-  filterChip:       { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border },
+  filterScroll:     { height: 46, marginBottom: 10 },
+  filterRow:        { paddingHorizontal: 16, paddingVertical: 6, gap: 8, flexDirection: 'row', alignItems: 'center' },
+  filterChip:       { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border },
   filterChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   filterChipText:   { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
 
