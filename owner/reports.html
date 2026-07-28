@@ -97,6 +97,33 @@
           </table>
         </div>
       </div>
+      <!-- Paid Bills CSV Export -->
+      <div class="card mt-24">
+        <div class="card-header">
+          <h2 class="card-title">📊 Paid Bills Record (Export to Excel / Google Sheets)</h2>
+        </div>
+        <div style="padding:20px">
+          <p class="text-muted text-sm" style="margin-bottom:16px">Download all cleared bills as a CSV file. Open it in <strong>Google Sheets</strong> (free, no install needed) or Excel. All data in one file.</p>
+          <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px">
+            <div>
+              <label class="form-label">FROM DATE</label>
+              <input type="date" id="csv-from" class="form-control" style="width:160px" />
+            </div>
+            <div>
+              <label class="form-label">TO DATE</label>
+              <input type="date" id="csv-to" class="form-control" style="width:160px" />
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="setCsvRange('month')">This Month</button>
+            <button class="btn btn-secondary btn-sm" onclick="setCsvRange('year')">This Year</button>
+            <button class="btn btn-secondary btn-sm" onclick="setCsvRange('all')">All Time</button>
+          </div>
+          <div style="display:flex;gap:12px">
+            <button class="btn btn-primary" onclick="downloadPaidCSV()" id="csv-download-btn">⬇️ Download CSV (Google Sheets / Excel)</button>
+          </div>
+          <p class="text-muted text-sm" style="margin-top:12px">💡 Tip: Open the downloaded file at <a href="https://sheets.google.com" target="_blank" style="color:var(--accent)">sheets.google.com</a> → File → Import → select the CSV. Free, no Excel needed.</p>
+        </div>
+      </div>
+
     </div>
   </main>
 </div>
@@ -242,6 +269,71 @@ async function showHistory(billId, billNo) {
     }).join('') + '</div>';
   }
   document.getElementById('history-body').innerHTML = html;
+}
+function setCsvRange(type) {
+  const now = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  if (type === 'month') {
+    document.getElementById('csv-from').value = fmt(new Date(now.getFullYear(), now.getMonth(), 1));
+    document.getElementById('csv-to').value   = fmt(now);
+  } else if (type === 'year') {
+    document.getElementById('csv-from').value = `${now.getFullYear()}-01-01`;
+    document.getElementById('csv-to').value   = fmt(now);
+  } else {
+    document.getElementById('csv-from').value = '2020-01-01';
+    document.getElementById('csv-to').value   = fmt(now);
+  }
+}
+
+async function downloadPaidCSV() {
+  const btn  = document.getElementById('csv-download-btn');
+  const from = document.getElementById('csv-from').value;
+  const to   = document.getElementById('csv-to').value;
+  if (!from || !to) { alert('Please select From and To dates'); return; }
+
+  btn.textContent = '⏳ Generating...';
+  btn.disabled = true;
+
+  const { data, error } = await _supabase
+    .from('bills')
+    .select('bill_no, bill_date, total_amount, paid_amount, updated_at, stores(name, store_code, route)')
+    .eq('status', 'paid')
+    .gte('updated_at', from + 'T00:00:00+05:30')
+    .lte('updated_at', to   + 'T23:59:59+05:30')
+    .order('updated_at', { ascending: true });
+
+  if (error || !data?.length) {
+    alert(error ? error.message : 'No cleared bills found in this date range');
+    btn.textContent = '⬇️ Download CSV (Google Sheets / Excel)';
+    btn.disabled = false;
+    return;
+  }
+
+  // Build CSV
+  const header = 'Bill No,Store Name,Store Code,Route,Total Amount,Paid Amount,Bill Date,Cleared Date\n';
+  const rows = data.map(b => [
+    b.bill_no,
+    `"${b.stores?.name || ''}"`,
+    b.stores?.store_code || '',
+    b.stores?.route || '',
+    b.total_amount,
+    b.paid_amount,
+    b.bill_date,
+    b.updated_at ? b.updated_at.split('T')[0] : ''
+  ].join(',')).join('\n');
+
+  const csv  = header + rows;
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `collectpro_paid_bills_${from}_to_${to}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+
+  btn.textContent = '⬇️ Download CSV (Google Sheets / Excel)';
+  btn.disabled = false;
 }
 </script>
 </body>
