@@ -8,7 +8,9 @@ import { StatusBar } from 'expo-status-bar';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
 
-export default function LoginScreen() {
+interface Props { onLoginSuccess?: () => void; }
+
+export default function LoginScreen({ onLoginSuccess }: Props) {
   const [email,    setEmail]    = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -26,7 +28,9 @@ export default function LoginScreen() {
         .from('profiles').select('*').eq('id', data.user.id).single();
       if (profErr || !profile) { setError('Profile not found'); await supabase.auth.signOut(); return; }
       if (profile.role !== 'employee') { setError('This app is for employees only'); await supabase.auth.signOut(); return; }
-      // Navigation happens via auth state listener in App.tsx
+
+      // Notify App.tsx to proceed to PIN setup/verify
+      onLoginSuccess?.();
     } catch (e: any) { setError('Connection error: ' + e.message); }
     finally { setLoading(false); }
   };

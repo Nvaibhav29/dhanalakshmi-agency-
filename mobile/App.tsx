@@ -1,72 +1,130 @@
 // App.tsx
 import { enableScreens } from 'react-native-screens';
-enableScreens(); // ← Must be called before any navigator is rendered
+enableScreens();
 
 import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './src/lib/supabase';
 import { colors } from './src/theme/colors';
 import LoginScreen  from './src/screens/LoginScreen';
 import AppNavigator from './src/navigation/AppNavigator';
+import PINScreen, { PIN_KEY } from './src/screens/PINScreen';
+
+// Auth states
+// 'loading'   → checking session + PIN
+// 'login'     → no session, show login
+// 'pinSetup'  → logged in but no PIN set yet
+// 'pin'       → logged in + PIN set, ask for PIN
+// 'app'       → fully authenticated, show app
+type AuthState = 'loading' | 'login' | 'pinSetup' | 'pin' | 'app';
 
 export default function App() {
-  const [session,  setSession]  = useState<any>(undefined); // undefined = checking
-  const [error,    setError]    = useState('');
+  const [authState, setAuthState] = useState<AuthState>('loading');
+  const [session,   setSession]   = useState<any>(null);
+  const [userName,  setUserName]  = useState('');
+
+  const checkAuth = async (sess: any) => {
+    if (!sess) { setAuthState('login'); return; }
+
+    // Get user name for greeting
+    try {
+      const { data } = await supabase.from('profiles').select('name').eq('id', sess.user.id).single();
+      if (data?.name) setUserName(data.name.split(' ')[0]);
+    } catch {}
+
+    // Check if PIN is already set
+    const storedPin = await AsyncStorage.getItem(PIN_KEY);
+    if (storedPin) {
+      setAuthState('pin');
+    } else {
+      setAuthState('pinSetup');
+    }
+  };
 
   useEffect(() => {
-    // Get initial session
-    supabase.auth.getSession()
-      .then(({ data: { session }, error }) => {
-        if (error) setError(error.message);
-        else setSession(session);
-      })
-      .catch(e => setError(e?.message || 'Startup error'));
-
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    // Initial session check
+    supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
+      checkAuth(session);
+    }).catch(() => setAuthState('login'));
+
+    // Listen for auth changes (login / logout)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, sess) => {
+      setSession(sess);
+      if (!sess) {
+        // Logged out
+        setAuthState('login');
+      }
+      // On login, checkAuth is called from LoginScreen via onLoginSuccess
     });
     return () => subscription.unsubscribe();
   }, []);
 
-  // Still checking auth
-  if (session === undefined) {
+  if (authState === 'loading') {
     return (
       <View style={s.splash}>
         <StatusBar style="light" />
         <Text style={s.splashLogo}>🏪</Text>
         <Text style={s.splashName}>CollectPro</Text>
         <ActivityIndicator color={colors.accent} size="large" style={{ marginTop: 32 }} />
-        {!!error && <Text style={s.errorText}>{error}</Text>}
       </View>
     );
   }
 
+  if (authState === 'login') {
+    return (
+      <LoginScreen
+        onLoginSuccess={async () => {
+          const { data: { session } } = await supabase.auth.getSession();
+          setSession(session);
+          await checkAuth(session);
+        }}
+      />
+    );
+  }
+
+  if (authState === 'pinSetup') {
+    return (
+      <PINScreen
+        mode="setup"
+        onSuccess={() => setAuthState('app')}
+        onLogout={async () => {
+          await AsyncStorage.removeItem(PIN_KEY);
+          await supabase.auth.signOut();
+          setAuthState('login');
+        }}
+      />
+    );
+  }
+
+  if (authState === 'pin') {
+    return (
+      <PINScreen
+        mode="verify"
+        userName={userName}
+        onSuccess={() => setAuthState('app')}
+        onLogout={() => setAuthState('login')}
+      />
+    );
+  }
+
+  // authState === 'app'
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="light" />
-      {session ? (
-        <NavigationContainer>
-          <AppNavigator />
-        </NavigationContainer>
-      ) : (
-        <LoginScreen />
-      )}
+      <NavigationContainer>
+        <AppNavigator />
+      </NavigationContainer>
     </GestureHandlerRootView>
   );
 }
 
 const s = StyleSheet.create({
-  splash: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  splash: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   splashLogo: { fontSize: 56 },
   splashName: { fontSize: 28, fontWeight: '800', color: colors.text, marginTop: 12 },
-  errorText:  { color: colors.danger, fontSize: 13, marginTop: 16, paddingHorizontal: 32, textAlign: 'center' },
 });
