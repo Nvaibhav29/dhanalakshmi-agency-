@@ -33,14 +33,21 @@ export default function BillsScreen() {
   const [filteredStores, setFilteredStores] = useState<Store[]>([]);
 
   const load = async () => {
+    // IST today start
+    const todayIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().split('T')[0];
+
     const [billsRes, storesRes] = await Promise.all([
-      supabase.from('bills').select('*,stores(name)').order('bill_date', { ascending: false }),
+      // Only fetch: unpaid/partial bills + bills cleared TODAY (disappear after midnight)
+      supabase.from('bills')
+        .select('*,stores(name)')
+        .or(`status.neq.paid,and(status.eq.paid,updated_at.gte.${todayIST}T00:00:00+05:30)`)
+        .order('bill_date', { ascending: false }),
       supabase.from('stores').select('id,name,route').eq('is_active', true).order('name'),
     ]);
     const billData  = billsRes.data  || [];
     const storeData = storesRes.data || [];
     setBills(billData);
-    setFiltered(billData);
+    applyFilter(billData, search, statusFilter);
     setStores(storeData);
     setFilteredStores(storeData);
     const uniqueRoutes = [...new Set(storeData.map((s: any) => s.route).filter(Boolean))] as string[];
