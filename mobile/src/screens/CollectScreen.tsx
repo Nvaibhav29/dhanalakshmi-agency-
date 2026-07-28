@@ -24,9 +24,18 @@ export default function CollectScreen() {
   const [billsLoading, setBillsLoading] = useState(false);
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
   const [amount,       setAmount]       = useState('');
-  const [colDate,      setColDate]      = useState(new Date().toISOString().split('T')[0]);
+  const [colDate,      setColDate]      = useState(() => {
+    const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    return ist.toISOString().split('T')[0];
+  });
   const [saving,       setSaving]       = useState(false);
   const [userId,       setUserId]       = useState('');
+
+  // IST date helper — avoids wrong date when UTC != IST date
+  const getISTDate = () => {
+    const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    return ist.toISOString().split('T')[0];
+  };
 
   const load = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -77,7 +86,7 @@ export default function CollectScreen() {
     setAmount('');
     setSelectedBill(null);
     setStoreBills([]);
-    setColDate(new Date().toISOString().split('T')[0]);
+    setColDate(getISTDate());
 
     // Load pending bills for this store
     setBillsLoading(true);
@@ -119,7 +128,7 @@ export default function CollectScreen() {
       bill_id:          selectedBill.id,
       employee_id:      userId,
       amount_collected: amt,
-      collected_at:     colDate + 'T00:00:00.000Z',
+      collected_at:     colDate + 'T00:00:00+05:30',
     });
     if (error) { Alert.alert('Error', error.message); setSaving(false); return; }
     setModalStore(null); setAmount(''); setSaving(false);
@@ -322,8 +331,8 @@ const s = StyleSheet.create({
   billPickTotal:      { fontSize: 11, color: colors.textDim },
 
   amtRow:             { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgInput, borderRadius: 12, borderWidth: 1, borderColor: colors.borderFocus, paddingHorizontal: 14, height: 56, marginBottom: 16 },
-  rupeeSign:          { fontSize: 20, color: colors.accent, fontWeight: '700', marginRight: 8 },
-  amtInput:           { flex: 1, color: colors.text, fontSize: 24, fontWeight: '700' },
+  rupeeSign:          { fontSize: 28, color: colors.accent, fontWeight: '700', marginRight: 8 },
+  amtInput:           { flex: 1, color: colors.text, fontSize: 36, fontWeight: '700' },
   dateInput:          { backgroundColor: colors.bgInput, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, height: 48, color: colors.text, fontSize: 15, marginBottom: 24 },
   modalBtns:          { flexDirection: 'row', gap: 12 },
   cancelBtn:          { flex: 1, borderRadius: 14, height: 50, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
