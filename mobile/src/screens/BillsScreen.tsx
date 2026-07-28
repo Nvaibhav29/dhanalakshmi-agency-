@@ -52,7 +52,8 @@ export default function BillsScreen() {
 
   const applyFilter = (list: Bill[], q: string, st: string) => {
     let r = list;
-    if (st !== 'All') r = r.filter(b => b.status === st.toLowerCase());
+    const statusMap: Record<string, string> = { 'Not Paid': 'pending', 'Partial Paid': 'partial', 'Cleared': 'paid' };
+    if (st !== 'All') r = r.filter(b => b.status === (statusMap[st] || st.toLowerCase()));
     if (q) r = r.filter(b => b.bill_no.toLowerCase().includes(q.toLowerCase()) || (b.stores?.name || '').toLowerCase().includes(q.toLowerCase()));
     setFiltered(r);
   };
@@ -126,7 +127,7 @@ export default function BillsScreen() {
       </View>
       <View style={s.filterScroll}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
-          {['All', 'Pending', 'Partial', 'Paid'].map(st => (
+          {['All', 'Not Paid', 'Partial Paid', 'Cleared'].map(st => (
             <TouchableOpacity key={st} style={[s.filterChip, statusFilter === st && s.filterChipActive]} onPress={() => onStatus(st)}>
               <Text style={[s.filterChipText, statusFilter === st && { color: '#fff' }]}>{st}</Text>
             </TouchableOpacity>
