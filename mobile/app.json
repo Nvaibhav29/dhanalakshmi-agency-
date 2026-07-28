@@ -30,7 +30,8 @@
     "plugins": [
       "expo-document-picker",
       "expo-file-system",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-sharing"
     ],
     "web": {
       "favicon": "./assets/favicon.png"

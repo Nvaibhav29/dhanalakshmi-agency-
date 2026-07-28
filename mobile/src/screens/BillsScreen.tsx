@@ -16,7 +16,7 @@ export default function BillsScreen() {
   const [bills,        setBills]        = useState<Bill[]>([]);
   const [filtered,     setFiltered]     = useState<Bill[]>([]);
   const [search,       setSearch]       = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('Not Paid');
   const [loading,      setLoading]      = useState(true);
   const [historyBill,  setHistoryBill]  = useState<Bill | null>(null);
   const [history,      setHistory]      = useState<any[]>([]);

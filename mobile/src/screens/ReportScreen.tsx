@@ -1,41 +1,199 @@
 // src/screens/ReportScreen.tsx
-import React, { useState, useCallback } from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
+import React, { useState, useCallback, useRef } from 'react';
+import {
+  View, Text, ScrollView, StyleSheet, ActivityIndicator,
+  TouchableOpacity, Modal, TextInput, Alert,
+} from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
 
+const LAST_EXPORT_KEY = 'last_weekly_export_date';
+const CSV_FILE_PATH   = FileSystem.documentDirectory + 'collectpro_paid_bills.csv';
+const CSV_HEADER      = 'Bill No,Store Name,Store Code,Total Amount,Paid Amount,Bill Date,Cleared Date\n';
+
+// ─── Weekly CSV auto-append ──────────────────────────────────────────────────
+export async function runWeeklyExportIfDue() {
+  try {
+    const last = await AsyncStorage.getItem(LAST_EXPORT_KEY);
+    const lastDate = last ? new Date(last) : new Date(0);
+    const now = new Date();
+    const daysDiff = (now.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24);
+    if (daysDiff < 7) return; // not due yet
+
+    // Fetch bills cleared since last export
+    const from = last || '2000-01-01';
+    const { data: bills } = await supabase
+      .from('bills')
+      .select('bill_no, total_amount, paid_amount, bill_date, updated_at, stores(name,store_code)')
+      .eq('status', 'paid')
+      .gte('updated_at', from)
+      .order('updated_at', { ascending: true });
+
+    if (!bills || bills.length === 0) {
+      await AsyncStorage.setItem(LAST_EXPORT_KEY, now.toISOString());
+      return;
+    }
+
+    // Check if file exists
+    const fileInfo = await FileSystem.getInfoAsync(CSV_FILE_PATH);
+    let existing = '';
+    if (fileInfo.exists) {
+      existing = await FileSystem.readAsStringAsync(CSV_FILE_PATH);
+    } else {
+      existing = CSV_HEADER;
+    }
+
+    // Append new rows
+    const newRows = bills.map((b: any) => {
+      const store = b.stores as any;
+      const clearedDate = b.updated_at ? b.updated_at.split('T')[0] : '';
+      return [
+        b.bill_no,
+        `"${store?.name || ''}"`,
+        store?.store_code || '',
+        b.total_amount,
+        b.paid_amount,
+        b.bill_date,
+        clearedDate,
+      ].join(',');
+    }).join('\n') + '\n';
+
+    await FileSystem.writeAsStringAsync(CSV_FILE_PATH, existing + newRows);
+    await AsyncStorage.setItem(LAST_EXPORT_KEY, now.toISOString());
+  } catch (e) {
+    console.warn('Weekly export error:', e);
+  }
+}
+
+// ─── Main Component ──────────────────────────────────────────────────────────
 export default function ReportScreen() {
+  const [tab,          setTab]          = useState<'daily' | 'paid'>('daily');
+
+  // Daily report state
   const [loading,      setLoading]      = useState(true);
   const [collections,  setCollections]  = useState<any[]>([]);
   const [stats,        setStats]        = useState({ visited: 0, collected: 0, pendingBills: 0, avgPerStore: 0 });
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    return ist.toISOString().split('T')[0];
+  });
 
-  const load = async () => {
+  // Paid bills state
+  const [paidLoading,  setPaidLoading]  = useState(false);
+  const [paidBills,    setPaidBills]    = useState<any[]>([]);
+  const [fromDate,     setFromDate]     = useState(() => {
+    const d = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    d.setDate(1); // first of current month
+    return d.toISOString().split('T')[0];
+  });
+  const [toDate,       setToDate]       = useState(() => {
+    const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    return ist.toISOString().split('T')[0];
+  });
+  const [expanded,     setExpanded]     = useState<Set<string>>(new Set());
+  const [histData,     setHistData]     = useState<Record<string, any[]>>({});
+  const [exporting,    setExporting]    = useState(false);
+
+  // ── Load daily report ────────────────────────────────────────────────────
+  const loadDaily = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-
     const [colRes, billsRes] = await Promise.all([
       supabase.from('collections').select('*,stores(name)').eq('employee_id', user.id)
-        .gte('collected_at', selectedDate + 'T00:00:00.000Z')
-        .lt('collected_at',  selectedDate + 'T23:59:59.999Z')
+        .gte('collected_at', selectedDate + 'T00:00:00+05:30')
+        .lte('collected_at', selectedDate + 'T23:59:59+05:30')
         .order('collected_at', { ascending: false }),
-      supabase.from('bills').select('id').neq('status','paid'),
+      supabase.from('bills').select('id').neq('status', 'paid'),
     ]);
-
     const cols = colRes.data || [];
     setCollections(cols);
-    const total    = cols.reduce((s: number, c: any) => s + c.amount_collected, 0);
-    const visited  = new Set(cols.map((c: any) => c.store_id)).size;
+    const total   = cols.reduce((s: number, c: any) => s + c.amount_collected, 0);
+    const visited = new Set(cols.map((c: any) => c.store_id)).size;
     setStats({ visited, collected: total, pendingBills: (billsRes.data || []).length, avgPerStore: visited ? Math.round(total / visited) : 0 });
     setLoading(false);
   };
 
-  useFocusEffect(useCallback(() => { setLoading(true); load(); }, [selectedDate]));
+  useFocusEffect(useCallback(() => {
+    setLoading(true);
+    loadDaily();
+    runWeeklyExportIfDue(); // auto-run weekly export silently
+  }, [selectedDate, tab]));
 
-  const fmtINR  = (n: number) => '₹' + n.toLocaleString('en-IN');
-  const fmtTime = (d: string) => new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+  // ── Load paid bills ──────────────────────────────────────────────────────
+  const loadPaidBills = async () => {
+    setPaidLoading(true);
+    const { data } = await supabase
+      .from('bills')
+      .select('id,bill_no,bill_date,total_amount,paid_amount,updated_at,stores(name,store_code)')
+      .eq('status', 'paid')
+      .gte('updated_at', fromDate + 'T00:00:00+05:30')
+      .lte('updated_at', toDate   + 'T23:59:59+05:30')
+      .order('updated_at', { ascending: false });
+    setPaidBills(data || []);
+    setExpanded(new Set());
+    setHistData({});
+    setPaidLoading(false);
+  };
 
+  // ── Load payment history for a bill ─────────────────────────────────────
+  const loadHistory = async (billId: string) => {
+    if (histData[billId]) {
+      // toggle collapse
+      setExpanded(prev => {
+        const n = new Set(prev);
+        n.has(billId) ? n.delete(billId) : n.add(billId);
+        return n;
+      });
+      return;
+    }
+    const { data } = await supabase
+      .from('collections')
+      .select('amount_collected,collected_at,profiles(name)')
+      .eq('bill_id', billId)
+      .order('collected_at', { ascending: true });
+    setHistData(prev => ({ ...prev, [billId]: data || [] }));
+    setExpanded(prev => new Set([...prev, billId]));
+  };
+
+  // ── Share CSV file ───────────────────────────────────────────────────────
+  const shareFile = async () => {
+    setExporting(true);
+    try {
+      // Force run export now (adds any newly cleared bills)
+      const { data: bills } = await supabase
+        .from('bills')
+        .select('bill_no,total_amount,paid_amount,bill_date,updated_at,stores(name,store_code)')
+        .eq('status', 'paid')
+        .order('updated_at', { ascending: true });
+
+      if (bills && bills.length > 0) {
+        const rows = bills.map((b: any) => {
+          const store = b.stores as any;
+          return [b.bill_no, `"${store?.name || ''}"`, store?.store_code || '', b.total_amount, b.paid_amount, b.bill_date, b.updated_at?.split('T')[0] || ''].join(',');
+        }).join('\n');
+        await FileSystem.writeAsStringAsync(CSV_FILE_PATH, CSV_HEADER + rows + '\n');
+      }
+
+      const fileInfo = await FileSystem.getInfoAsync(CSV_FILE_PATH);
+      if (!fileInfo.exists) { Alert.alert('No data', 'No paid bills to export yet'); setExporting(false); return; }
+
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(CSV_FILE_PATH, { mimeType: 'text/csv', dialogTitle: 'Save / Share Paid Bills Record' });
+      } else {
+        Alert.alert('File saved', `Saved at:\n${CSV_FILE_PATH}`);
+      }
+    } catch (e: any) { Alert.alert('Error', e.message); }
+    setExporting(false);
+  };
+
+  const fmtINR  = (n: number) => '₹' + Number(n).toLocaleString('en-IN');
+  const fmtDate = (d: string) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+  const fmtTime = (d: string) => new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
   const changeDate = (days: number) => {
     const d = new Date(selectedDate);
     d.setDate(d.getDate() + days);
@@ -43,50 +201,146 @@ export default function ReportScreen() {
   };
 
   return (
-    <ScrollView style={s.root}>
-      {/* Date selector */}
-      <View style={s.datePicker}>
-        <TouchableOpacity style={s.arrow} onPress={() => changeDate(-1)}><Text style={s.arrowText}>‹</Text></TouchableOpacity>
-        <Text style={s.dateText}>{new Date(selectedDate).toLocaleDateString('en-IN', { weekday:'short', day:'numeric', month:'short', year:'numeric' })}</Text>
-        <TouchableOpacity style={s.arrow} onPress={() => changeDate(1)}><Text style={s.arrowText}>›</Text></TouchableOpacity>
+    <View style={s.root}>
+      {/* Tab switcher */}
+      <View style={s.tabRow}>
+        <TouchableOpacity style={[s.tabBtn, tab === 'daily' && s.tabBtnActive]} onPress={() => setTab('daily')}>
+          <Text style={[s.tabBtnText, tab === 'daily' && s.tabBtnActiveText]}>📅 Daily Report</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[s.tabBtn, tab === 'paid' && s.tabBtnActive]} onPress={() => setTab('paid')}>
+          <Text style={[s.tabBtnText, tab === 'paid' && s.tabBtnActiveText]}>✅ Paid Bills</Text>
+        </TouchableOpacity>
       </View>
 
-      {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} /> : <>
-        {/* Stats Grid */}
-        <View style={s.statsGrid}>
-          <StatCard icon="🏪" label="Stores Visited"   value={String(stats.visited)}       color={colors.accent}  />
-          <StatCard icon="💰" label="Amount Collected" value={fmtINR(stats.collected)}     color={colors.success} />
-          <StatCard icon="📋" label="Pending Bills"    value={String(stats.pendingBills)}   color={colors.danger}  />
-          <StatCard icon="📊" label="Avg Per Store"    value={fmtINR(stats.avgPerStore)}    color={colors.purple}  />
-        </View>
-
-        {/* Collections List */}
-        <View style={s.section}>
-          <Text style={s.sectionTitle}>Today's Collections</Text>
-          {collections.length === 0
-            ? <View style={s.empty}><Text style={s.emptyIcon}>📭</Text><Text style={s.emptyText}>No collections recorded for this date</Text></View>
-            : collections.map((c, i) => (
-              <View key={i} style={s.colCard}>
-                <View style={s.colIcon}><Text style={s.colIconText}>💵</Text></View>
-                <View style={s.colBody}>
-                  <Text style={s.colStore}>{(c.stores as any)?.name || 'Unknown Store'}</Text>
-                  <Text style={s.colTime}>{fmtTime(c.collected_at)}</Text>
-                </View>
-                <Text style={s.colAmt}>{fmtINR(c.amount_collected)}</Text>
-              </View>
-            ))}
-        </View>
-
-        {/* Total */}
-        {collections.length > 0 && (
-          <View style={s.totalCard}>
-            <Text style={s.totalLabel}>Total Collected</Text>
-            <Text style={s.totalVal}>{fmtINR(stats.collected)}</Text>
+      {/* ── DAILY REPORT TAB ── */}
+      {tab === 'daily' && (
+        <ScrollView>
+          <View style={s.datePicker}>
+            <TouchableOpacity style={s.arrow} onPress={() => changeDate(-1)}><Text style={s.arrowText}>‹</Text></TouchableOpacity>
+            <Text style={s.dateText}>{new Date(selectedDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+            <TouchableOpacity style={s.arrow} onPress={() => changeDate(1)}><Text style={s.arrowText}>›</Text></TouchableOpacity>
           </View>
-        )}
-      </>}
-      <View style={{ height: 40 }} />
-    </ScrollView>
+
+          {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} /> : <>
+            <View style={s.statsGrid}>
+              <StatCard icon="🏪" label="Stores Visited"   value={String(stats.visited)}     color={colors.accent}  />
+              <StatCard icon="💰" label="Collected"        value={fmtINR(stats.collected)}   color={colors.success} />
+              <StatCard icon="📋" label="Pending Bills"    value={String(stats.pendingBills)} color={colors.warning} />
+              <StatCard icon="📊" label="Avg Per Store"    value={fmtINR(stats.avgPerStore)} color={colors.purple}  />
+            </View>
+            <View style={s.section}>
+              <Text style={s.sectionTitle}>Collections</Text>
+              {collections.length === 0
+                ? <View style={s.empty}><Text style={s.emptyIcon}>📭</Text><Text style={s.emptyText}>No collections on this date</Text></View>
+                : collections.map((c, i) => (
+                  <View key={i} style={s.colCard}>
+                    <View style={s.colIcon}><Text style={s.colIconText}>💵</Text></View>
+                    <View style={s.colBody}>
+                      <Text style={s.colStore}>{(c.stores as any)?.name || 'Unknown'}</Text>
+                      <Text style={s.colTime}>{fmtTime(c.collected_at)}</Text>
+                    </View>
+                    <Text style={s.colAmt}>{fmtINR(c.amount_collected)}</Text>
+                  </View>
+                ))
+              }
+            </View>
+            {collections.length > 0 && (
+              <View style={s.totalCard}>
+                <Text style={s.totalLabel}>Total Collected</Text>
+                <Text style={s.totalVal}>{fmtINR(stats.collected)}</Text>
+              </View>
+            )}
+          </>}
+          <View style={{ height: 40 }} />
+        </ScrollView>
+      )}
+
+      {/* ── PAID BILLS TAB ── */}
+      {tab === 'paid' && (
+        <View style={{ flex: 1 }}>
+          {/* Date range picker */}
+          <View style={s.rangeCard}>
+            <View style={s.rangeRow}>
+              <View style={s.rangeField}>
+                <Text style={s.rangeLabel}>FROM</Text>
+                <TextInput style={s.rangeInput} value={fromDate} onChangeText={setFromDate} placeholder="YYYY-MM-DD" placeholderTextColor={colors.textDim} />
+              </View>
+              <Text style={s.rangeSep}>→</Text>
+              <View style={s.rangeField}>
+                <Text style={s.rangeLabel}>TO</Text>
+                <TextInput style={s.rangeInput} value={toDate} onChangeText={setToDate} placeholder="YYYY-MM-DD" placeholderTextColor={colors.textDim} />
+              </View>
+            </View>
+            <View style={s.rangeActions}>
+              <TouchableOpacity style={s.loadBtn} onPress={loadPaidBills} disabled={paidLoading}>
+                {paidLoading ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.loadBtnText}>🔍 Load</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity style={s.exportBtn} onPress={shareFile} disabled={exporting}>
+                {exporting ? <ActivityIndicator color={colors.accent} size="small" /> : <Text style={s.exportBtnText}>📊 Export All</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Results count */}
+          {paidBills.length > 0 && (
+            <View style={s.resultBar}>
+              <Text style={s.resultText}>{paidBills.length} bills cleared in this range</Text>
+              <Text style={s.resultAmt}>{fmtINR(paidBills.reduce((s, b) => s + Number(b.total_amount), 0))}</Text>
+            </View>
+          )}
+
+          <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: 80 }}>
+            {paidBills.length === 0 && !paidLoading && (
+              <View style={s.empty}>
+                <Text style={s.emptyIcon}>📂</Text>
+                <Text style={s.emptyText}>Select a date range and tap Load</Text>
+              </View>
+            )}
+            {paidBills.map((bill) => {
+              const store = bill.stores as any;
+              const isExpanded = expanded.has(bill.id);
+              const hist = histData[bill.id] || [];
+              return (
+                <View key={bill.id} style={s.paidCard}>
+                  <View style={s.paidHeader}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.paidBillNo}>{bill.bill_no}</Text>
+                      <Text style={s.paidStore}>{store?.name}</Text>
+                      <Text style={s.paidCode}>{store?.store_code}</Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <View style={s.clearedBadge}><Text style={s.clearedBadgeText}>✓ Cleared</Text></View>
+                      <Text style={s.paidAmt}>{fmtINR(bill.total_amount)}</Text>
+                      <Text style={s.paidDate}>{fmtDate(bill.updated_at)}</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity style={s.histBtn} onPress={() => loadHistory(bill.id)}>
+                    <Text style={s.histBtnText}>{isExpanded ? '▲ Hide History' : '▼ View Payment History'}</Text>
+                  </TouchableOpacity>
+                  {isExpanded && (
+                    <View style={s.histList}>
+                      {hist.length === 0
+                        ? <ActivityIndicator color={colors.accent} />
+                        : hist.map((h, i) => (
+                          <View key={i} style={s.histRow}>
+                            <View>
+                              <Text style={s.histPart}>Part {i + 1}</Text>
+                              <Text style={s.histDate}>{fmtDate(h.collected_at)} · {fmtTime(h.collected_at)}</Text>
+                              <Text style={s.histBy}>By: {(h.profiles as any)?.name || '—'}</Text>
+                            </View>
+                            <Text style={s.histAmt}>{fmtINR(h.amount_collected)}</Text>
+                          </View>
+                        ))
+                      }
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -109,24 +363,69 @@ const rs = StyleSheet.create({
 
 const s = StyleSheet.create({
   root:         { flex: 1, backgroundColor: colors.bg },
-  datePicker:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16 },
+
+  // Tabs
+  tabRow:       { flexDirection: 'row', margin: 16, gap: 10 },
+  tabBtn:       { flex: 1, height: 44, borderRadius: 12, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  tabBtnActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  tabBtnText:   { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  tabBtnActiveText: { color: '#fff' },
+
+  // Daily
+  datePicker:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
   arrow:        { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.bgCard, alignItems: 'center', justifyContent: 'center' },
   arrowText:    { color: colors.text, fontSize: 22, fontWeight: '700' },
   dateText:     { fontSize: 15, fontWeight: '700', color: colors.text },
-  statsGrid:    { flexDirection: 'row', flexWrap: 'wrap', padding: 16, gap: 10 },
+  statsGrid:    { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingBottom: 10, gap: 10 },
   section:      { paddingHorizontal: 16, marginBottom: 16 },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 12 },
-  empty:        { backgroundColor: colors.bgCard, borderRadius: 14, padding: 32, alignItems: 'center' },
-  emptyIcon:    { fontSize: 32, marginBottom: 8 },
-  emptyText:    { color: colors.textMuted, textAlign: 'center', fontSize: 14 },
   colCard:      { backgroundColor: colors.bgCard, borderRadius: 14, padding: 14, marginBottom: 8, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border },
   colIcon:      { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.successSoft, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   colIconText:  { fontSize: 18 },
   colBody:      { flex: 1 },
   colStore:     { fontSize: 14, fontWeight: '700', color: colors.text },
-  colTime:      { fontSize: 12, color: colors.textDim, fontFamily: 'monospace', marginTop: 2 },
+  colTime:      { fontSize: 12, color: colors.textDim, marginTop: 2 },
   colAmt:       { fontSize: 16, fontWeight: '800', color: colors.success },
   totalCard:    { margin: 16, backgroundColor: colors.successSoft, borderRadius: 16, padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: colors.success + '44' },
   totalLabel:   { fontSize: 14, color: colors.success, fontWeight: '600' },
   totalVal:     { fontSize: 22, fontWeight: '800', color: colors.success },
+
+  // Paid bills
+  rangeCard:    { marginHorizontal: 16, marginBottom: 8, backgroundColor: colors.bgCard, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.border },
+  rangeRow:     { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  rangeField:   { flex: 1 },
+  rangeLabel:   { fontSize: 10, color: colors.textDim, fontWeight: '600', letterSpacing: 1, marginBottom: 4 },
+  rangeInput:   { backgroundColor: colors.bgInput, borderRadius: 10, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, height: 42, color: colors.text, fontSize: 14 },
+  rangeSep:     { fontSize: 18, color: colors.textMuted, marginTop: 16 },
+  rangeActions: { flexDirection: 'row', gap: 10 },
+  loadBtn:      { flex: 1, height: 44, backgroundColor: colors.accent, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  loadBtnText:  { color: '#fff', fontWeight: '700', fontSize: 14 },
+  exportBtn:    { flex: 1, height: 44, backgroundColor: colors.accentSoft, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.accent + '44' },
+  exportBtnText:{ color: colors.accent, fontWeight: '700', fontSize: 14 },
+
+  resultBar:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 16, marginBottom: 4 },
+  resultText:   { fontSize: 12, color: colors.textMuted },
+  resultAmt:    { fontSize: 13, fontWeight: '700', color: colors.success },
+
+  paidCard:     { backgroundColor: colors.bgCard, borderRadius: 16, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
+  paidHeader:   { flexDirection: 'row', marginBottom: 12 },
+  paidBillNo:   { fontSize: 15, fontWeight: '800', color: colors.accent, fontFamily: 'monospace' },
+  paidStore:    { fontSize: 14, fontWeight: '600', color: colors.text, marginTop: 2 },
+  paidCode:     { fontSize: 11, color: colors.textDim, fontFamily: 'monospace' },
+  clearedBadge: { backgroundColor: colors.successSoft, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3, marginBottom: 4 },
+  clearedBadgeText: { fontSize: 11, color: colors.success, fontWeight: '700' },
+  paidAmt:      { fontSize: 16, fontWeight: '800', color: colors.text },
+  paidDate:     { fontSize: 11, color: colors.textMuted },
+  histBtn:      { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10, alignItems: 'center' },
+  histBtnText:  { fontSize: 12, color: colors.accent, fontWeight: '600' },
+  histList:     { marginTop: 10, gap: 8 },
+  histRow:      { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.bgInput, borderRadius: 10, padding: 10 },
+  histPart:     { fontSize: 12, fontWeight: '700', color: colors.text },
+  histDate:     { fontSize: 11, color: colors.textMuted },
+  histBy:       { fontSize: 11, color: colors.textDim },
+  histAmt:      { fontSize: 14, fontWeight: '800', color: colors.success },
+
+  empty:        { backgroundColor: colors.bgCard, borderRadius: 14, padding: 32, alignItems: 'center', margin: 16 },
+  emptyIcon:    { fontSize: 32, marginBottom: 8 },
+  emptyText:    { color: colors.textMuted, textAlign: 'center', fontSize: 14 },
 });
