@@ -305,16 +305,18 @@ export default function PreBillScreen() {
       const st = storeMap[b.store_code.toLowerCase()];
       const { error } = await supabase.from('bills').insert({ bill_no: b.bill_no, bill_date: b.bill_date, store_id: st?.id, total_amount: b.amount });
       if (error) {
+        // Keep in list with error status if failed
         await supabase.from('pre_bills').update({ status: 'error', err_msg: error.message.includes('unique') ? 'Duplicate' : 'Failed' }).eq('id', b.id);
         fail++;
       } else {
-        await supabase.from('pre_bills').update({ status: 'added' }).eq('id', b.id);
+        // Delete from pre_bills so it disappears from D Bills completely
+        await supabase.from('pre_bills').delete().eq('id', b.id);
         ok++;
       }
     }
     setAdding(false); setSelected(new Set());
     if (ok)   Alert.alert('✅ Done', `${ok} bill(s) added to Bills`);
-    if (fail) Alert.alert('⚠️ Some Failed', `${fail} bill(s) failed`);
+    if (fail) Alert.alert('⚠️ Some Failed', `${fail} bill(s) failed (still in D Bills)`);
     load();
   };
 
@@ -462,7 +464,7 @@ export default function PreBillScreen() {
             )}
             {activeTab === 'dummy' && (
               <TouchableOpacity style={s.dummyBtn} onPress={removeFromDummy}>
-                <Text style={s.dummyBtnText}>↩ Restore</Text>
+                <Text style={s.dummyBtnText}>Add to All</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity style={s.deleteBtn} onPress={deleteSelected}>
