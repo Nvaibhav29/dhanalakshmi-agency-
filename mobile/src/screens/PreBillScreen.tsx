@@ -11,7 +11,7 @@ import { decompressSync } from 'fflate';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
 
-type PreBill = { id: string; bill_no: string; store_code: string; store_name: string; amount: number; bill_date: string; status: string; err_msg?: string; };
+type PreBill = { id: string; bill_no: string; store_code: string; store_name: string; amount: number; bill_date: string; status: string; err_msg?: string; is_dummy?: boolean; };
 
 // ─────────────────────────────────────────────
 //  PDF Text Extraction (zlib-aware)
@@ -186,6 +186,7 @@ export default function PreBillScreen() {
   const [adding,     setAdding]     = useState(false);
   const [userId,     setUserId]     = useState('');
   const [storeMap,   setStoreMap]   = useState<Record<string, { id: string; name: string }>>({});
+  const [activeTab,  setActiveTab]  = useState<'all' | 'dummy'>('all');
 
   // Manual entry modal
   const [manualModal, setManualModal] = useState(false);
@@ -327,24 +328,51 @@ export default function PreBillScreen() {
     ]);
   };
 
+  const deleteSelected = () => {
+    Alert.alert('Delete', `Delete ${selected.size} selected bill(s)?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => {
+        await supabase.from('pre_bills').delete().in('id', [...selected]);
+        setSelected(new Set()); load();
+      }},
+    ]);
+  };
+
+  const addToDummy = async () => {
+    await supabase.from('pre_bills').update({ is_dummy: true }).in('id', [...selected]);
+    setSelected(new Set()); load();
+  };
+
+  const removeFromDummy = async () => {
+    await supabase.from('pre_bills').update({ is_dummy: false }).in('id', [...selected]);
+    setSelected(new Set()); load();
+  };
+
   const selectAll = () => {
-    const matchedIds = preBills.filter(b => b.status === 'matched').map(b => b.id);
-    if (selected.size === matchedIds.length) {
-      // all already selected → deselect all
+    const visibleBills = activeTab === 'dummy'
+      ? preBills.filter(b => b.is_dummy)
+      : preBills.filter(b => !b.is_dummy && b.status === 'matched');
+    const ids = visibleBills.map(b => b.id);
+    if (selected.size === ids.length && ids.length > 0) {
       setSelected(new Set());
     } else {
-      setSelected(new Set(matchedIds));
+      setSelected(new Set(ids));
     }
   };
 
-  const matched  = preBills.filter(b => b.status === 'matched').length;
-  const notFound = preBills.filter(b => b.status === 'notfound').length;
-  const added    = preBills.filter(b => b.status === 'added').length;
+  const matched  = preBills.filter(b => !b.is_dummy && b.status === 'matched').length;
+  const notFound = preBills.filter(b => !b.is_dummy && b.status === 'notfound').length;
+  const added    = preBills.filter(b => !b.is_dummy && b.status === 'added').length;
+  const dummyCount = preBills.filter(b => b.is_dummy).length;
 
-  const allMatchedSelected = matched > 0 && preBills.filter(b => b.status === 'matched').every(b => selected.has(b.id));
+  const visibleBills = activeTab === 'dummy'
+    ? preBills.filter(b => b.is_dummy)
+    : preBills.filter(b => !b.is_dummy);
+
+  const allVisibleSelected = visibleBills.length > 0 && visibleBills.every(b => selected.has(b.id));
 
   const renderBill = ({ item }: { item: PreBill }) => {
-    const canSelect = item.status === 'matched';
+    const canSelect = activeTab === 'dummy' ? true : item.status === 'matched';
     const isSelected = selected.has(item.id);
     const stColor = item.status === 'error' ? colors.danger : item.status === 'added' ? colors.textDim : item.status === 'matched' ? colors.success : colors.warning;
     const stLabel = item.status === 'error' ? `⚠ ${item.err_msg}` : item.status === 'added' ? '✓ Added' : item.status === 'matched' ? '✓ Matched' : '⚠ Not Found';
@@ -379,37 +407,68 @@ export default function PreBillScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* Tab switcher */}
+      <View style={s.tabRow}>
+        <TouchableOpacity style={[s.tabBtn, activeTab === 'all' && s.tabBtnActive]} onPress={() => { setActiveTab('all'); setSelected(new Set()); }}>
+          <Text style={[s.tabBtnText, activeTab === 'all' && s.tabBtnActiveText]}>All ({preBills.filter(b => !b.is_dummy).length})</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[s.tabBtn, activeTab === 'dummy' && s.tabBtnActive]} onPress={() => { setActiveTab('dummy'); setSelected(new Set()); }}>
+          <Text style={[s.tabBtnText, activeTab === 'dummy' && s.tabBtnActiveText]}>🗂 Dummy Bills ({dummyCount})</Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Summary chips */}
       {preBills.length > 0 && (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.summaryRow}>
-          <SumChip label="Total"     value={preBills.length} color={colors.accent}   />
-          <SumChip label="Matched"   value={matched}         color={colors.success}  />
-          <SumChip label="Not Found" value={notFound}        color={colors.warning}  />
-          <SumChip label="Added"     value={added}           color={colors.textDim}  />
-          {matched > 0 && (
-            <TouchableOpacity style={[s.selectAllChip, allMatchedSelected && s.selectAllChipActive]} onPress={selectAll}>
-              <Text style={[s.clearChipText, allMatchedSelected && { color: '#fff' }]}>
-                {allMatchedSelected ? '✓ Deselect All' : '☑ Select All'}
-              </Text>
-            </TouchableOpacity>
-          )}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.summaryRow}>
+          {activeTab === 'all' && <>
+            <SumChip label="Matched"   value={matched}   color={colors.success} />
+            <SumChip label="Not Found" value={notFound}  color={colors.warning} />
+            <SumChip label="Added"     value={added}     color={colors.textDim} />
+          </>}
+          {activeTab === 'dummy' && <SumChip label="Dummy" value={dummyCount} color={colors.purple} />}
+          <TouchableOpacity style={[s.selectAllChip, allVisibleSelected && s.selectAllChipActive]} onPress={selectAll}>
+            <Text style={[s.clearChipText, allVisibleSelected && { color: '#fff' }]}>
+              {allVisibleSelected ? '✓ Deselect All' : '☑ Select All'}
+            </Text>
+          </TouchableOpacity>
           <TouchableOpacity style={s.clearChip} onPress={clearAll}><Text style={s.clearChipText}>🗑 Clear All</Text></TouchableOpacity>
         </ScrollView>
       )}
 
       {loading
         ? <View style={s.center}><ActivityIndicator color={colors.accent} /></View>
-        : preBills.length === 0
-          ? <View style={s.empty}><Text style={s.emptyIcon}>📤</Text><Text style={s.emptyTitle}>No Pre-Bills</Text><Text style={s.emptyText}>Upload a PDF or use Manual Entry</Text></View>
-          : <FlatList data={preBills} keyExtractor={i => i.id} renderItem={renderBill} contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 100 }} />}
+        : visibleBills.length === 0
+          ? <View style={s.empty}>
+              <Text style={s.emptyIcon}>{activeTab === 'dummy' ? '🗂' : '📤'}</Text>
+              <Text style={s.emptyTitle}>{activeTab === 'dummy' ? 'No Dummy Bills' : 'No Pre-Bills'}</Text>
+              <Text style={s.emptyText}>{activeTab === 'dummy' ? 'Move bills here using "Add to Dummy"' : 'Upload a PDF or use Manual Entry'}</Text>
+            </View>
+          : <FlatList data={visibleBills} keyExtractor={i => i.id} renderItem={renderBill} contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 100 }} />}
 
-      {/* Add to Bills Bar */}
+      {/* Action Bar */}
       {selected.size > 0 && (
         <View style={s.bottomBar}>
           <Text style={s.selCount}>{selected.size} selected</Text>
-          <TouchableOpacity style={[s.addBtn, adding && { opacity: 0.6 }]} onPress={addToBills} disabled={adding}>
-            {adding ? <ActivityIndicator color="#fff" /> : <Text style={s.addBtnText}>✅ Add to Bills</Text>}
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {activeTab === 'all' && (
+              <TouchableOpacity style={[s.addBtn, adding && { opacity: 0.6 }]} onPress={addToBills} disabled={adding}>
+                {adding ? <ActivityIndicator color="#fff" /> : <Text style={s.addBtnText}>✅ Add</Text>}
+              </TouchableOpacity>
+            )}
+            {activeTab === 'all' && (
+              <TouchableOpacity style={s.dummyBtn} onPress={addToDummy}>
+                <Text style={s.dummyBtnText}>🗂 Dummy</Text>
+              </TouchableOpacity>
+            )}
+            {activeTab === 'dummy' && (
+              <TouchableOpacity style={s.dummyBtn} onPress={removeFromDummy}>
+                <Text style={s.dummyBtnText}>↩ Restore</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={s.deleteBtn} onPress={deleteSelected}>
+              <Text style={s.deleteBtnText}>🗑 Delete</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       )}
 
@@ -497,8 +556,18 @@ const s = StyleSheet.create({
   status:           { fontSize: 11, fontWeight: '700', textAlign: 'right', maxWidth: 80 },
   bottomBar:        { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: colors.bgCardHigh, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, paddingBottom: 32 },
   selCount:         { color: colors.textMuted, fontSize: 14, fontWeight: '600' },
-  addBtn:           { backgroundColor: colors.accent, borderRadius: 12, paddingHorizontal: 20, paddingVertical: 12 },
-  addBtnText:       { color: '#fff', fontWeight: '700', fontSize: 14 },
+  addBtn:           { backgroundColor: colors.accent, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  addBtnText:       { color: '#fff', fontWeight: '700', fontSize: 13 },
+  dummyBtn:         { backgroundColor: colors.bgCard, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, borderWidth: 1, borderColor: colors.border },
+  dummyBtnText:     { color: colors.text, fontWeight: '700', fontSize: 13 },
+  deleteBtn:        { backgroundColor: colors.dangerSoft, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, borderWidth: 1, borderColor: colors.danger + '44' },
+  deleteBtnText:    { color: colors.danger, fontWeight: '700', fontSize: 13 },
+  // Tabs
+  tabRow:           { flexDirection: 'row', marginHorizontal: 16, marginBottom: 8, gap: 8 },
+  tabBtn:           { flex: 1, height: 38, borderRadius: 10, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  tabBtnActive:     { backgroundColor: colors.accent, borderColor: colors.accent },
+  tabBtnText:       { fontSize: 12, fontWeight: '600', color: colors.textMuted },
+  tabBtnActiveText: { color: '#fff' },
   // Manual modal
   fullModal:        { flex: 1, backgroundColor: colors.bg },
   fullModalHeader:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 52, paddingBottom: 16, backgroundColor: colors.bgCard, borderBottomWidth: 1, borderBottomColor: colors.border },
