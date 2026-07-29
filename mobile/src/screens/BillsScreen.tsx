@@ -33,18 +33,21 @@ export default function BillsScreen() {
   const [filteredStores, setFilteredStores] = useState<Store[]>([]);
 
   const load = async () => {
-    // IST today start
+    // IST today midnight
     const todayIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const todayStart = todayIST + 'T00:00:00+05:30';
 
-    const [billsRes, storesRes] = await Promise.all([
-      // Only fetch: unpaid/partial bills + bills cleared TODAY (disappear after midnight)
-      supabase.from('bills')
-        .select('*,stores(name)')
-        .or(`status.neq.paid,and(status.eq.paid,updated_at.gte.${todayIST}T00:00:00+05:30)`)
-        .order('bill_date', { ascending: false }),
+    // Two separate queries — more reliable than complex .or()
+    const [activeRes, clearedTodayRes, storesRes] = await Promise.all([
+      // 1. All NOT paid bills (pending + partial) — always show
+      supabase.from('bills').select('*,stores(name)').neq('status', 'paid').order('bill_date', { ascending: false }),
+      // 2. Bills cleared TODAY only — visible until midnight, then gone
+      supabase.from('bills').select('*,stores(name)').eq('status', 'paid').gte('updated_at', todayStart).order('updated_at', { ascending: false }),
       supabase.from('stores').select('id,name,route').eq('is_active', true).order('name'),
     ]);
-    const billData  = billsRes.data  || [];
+
+    // Merge: active bills first, then today's cleared bills at the bottom
+    const billData  = [...(activeRes.data || []), ...(clearedTodayRes.data || [])];
     const storeData = storesRes.data || [];
     setBills(billData);
     applyFilter(billData, search, statusFilter);
