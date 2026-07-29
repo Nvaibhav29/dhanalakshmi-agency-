@@ -37,8 +37,8 @@ export default function PINScreen({ mode, onSuccess, onLogout, userName }: Props
   useEffect(() => {
     if (mode === 'setup') {
       if (step === 'enter' && pin.length === 4) {
-        // Move to confirm step
-        setTimeout(() => { setConfirmPin(''); setStep('confirm'); setPin(''); }, 150);
+        // Save first PIN into confirmPin, then move to confirm step
+        setTimeout(() => { setConfirmPin(pin); setStep('confirm'); setPin(''); }, 150);
       } else if (step === 'confirm' && pin.length === 4) {
         if (pin === confirmPin) {
           AsyncStorage.setItem(PIN_KEY, pin).then(() => onSuccess());
