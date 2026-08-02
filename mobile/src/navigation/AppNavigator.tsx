@@ -33,8 +33,6 @@ function MainTabs() {
           backgroundColor:  colors.bgCard,
           borderTopColor:   colors.border,
           borderTopWidth:   1,
-          height:           Platform.OS === 'android' ? 62 : 80,
-          paddingBottom:    Platform.OS === 'android' ? 8 : 20,
           paddingTop:       6,
         },
         tabBarActiveTintColor:   colors.accent,
