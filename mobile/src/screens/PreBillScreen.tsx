@@ -432,15 +432,17 @@ export default function PreBillScreen() {
             <SumChip label="Not Found" value={notFound}  color={colors.warning} />
             <SumChip label="Added"     value={added}     color={colors.textDim} />
           </>}
-          {activeTab === 'dummy' && <SumChip label="Dummy" value={dummyCount} color={colors.purple} />}
-          <TouchableOpacity style={[s.selectAllChip, allVisibleSelected && s.selectAllChipActive]} onPress={selectAll}>
-            <Text style={[s.clearChipText, allVisibleSelected && { color: '#fff' }]}>
-              {allVisibleSelected ? '✓ Deselect All' : '☑ Select All'}
-            </Text>
-          </TouchableOpacity>
+          {visibleBills.length > 0 && (
+            <TouchableOpacity style={[s.selectAllChip, allVisibleSelected && s.selectAllChipActive]} onPress={selectAll}>
+              <Text style={[s.clearChipText, allVisibleSelected && { color: '#fff' }]}>
+                {allVisibleSelected ? '✓ Deselect All' : '☑ Select All'}
+              </Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity style={s.clearChip} onPress={clearAll}><Text style={s.clearChipText}>🗑 Clear All</Text></TouchableOpacity>
         </ScrollView>
       )}
+
 
       {loading
         ? <View style={s.center}><ActivityIndicator color={colors.accent} /></View>
