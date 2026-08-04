@@ -128,7 +128,7 @@ export default function CollectScreen() {
       bill_id:          selectedBill.id,
       employee_id:      userId,
       amount_collected: amt,
-      collected_at:     colDate + 'T00:00:00+05:30',
+      collected_at:     new Date().toISOString(), // actual time, not midnight
     });
     if (error) { Alert.alert('Error', error.message); setSaving(false); return; }
     setModalStore(null); setAmount(''); setSaving(false);

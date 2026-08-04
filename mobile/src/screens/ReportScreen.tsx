@@ -128,11 +128,11 @@ export default function ReportScreen() {
     setPaidLoading(true);
     const { data } = await supabase
       .from('bills')
-      .select('id,bill_no,bill_date,total_amount,paid_amount,updated_at,stores(name,store_code)')
+      .select('id,bill_no,bill_date,total_amount,paid_amount,created_at,stores(name,store_code)')
       .eq('status', 'paid')
-      .gte('updated_at', fromDate + 'T00:00:00+05:30')
-      .lte('updated_at', toDate   + 'T23:59:59+05:30')
-      .order('updated_at', { ascending: false });
+      .gte('created_at', fromDate + 'T00:00:00+05:30')
+      .lte('created_at', toDate   + 'T23:59:59+05:30')
+      .order('created_at', { ascending: false });
     setPaidBills(data || []);
     setExpanded(new Set());
     setHistData({});
@@ -166,14 +166,14 @@ export default function ReportScreen() {
       // Force run export now (adds any newly cleared bills)
       const { data: bills } = await supabase
         .from('bills')
-        .select('bill_no,total_amount,paid_amount,bill_date,updated_at,stores(name,store_code)')
+        .select('bill_no,total_amount,paid_amount,bill_date,created_at,stores(name,store_code)')
         .eq('status', 'paid')
-        .order('updated_at', { ascending: true });
+        .order('created_at', { ascending: true });
 
       if (bills && bills.length > 0) {
         const rows = bills.map((b: any) => {
           const store = b.stores as any;
-          return [b.bill_no, `"${store?.name || ''}"`, store?.store_code || '', b.total_amount, b.paid_amount, b.bill_date, b.updated_at?.split('T')[0] || ''].join(',');
+          return [b.bill_no, `"${store?.name || ''}"`, store?.store_code || '', b.total_amount, b.paid_amount, b.bill_date, b.created_at?.split('T')[0] || ''].join(',');
         }).join('\n');
         await FileSystem.writeAsStringAsync(CSV_FILE_PATH, CSV_HEADER + rows + '\n');
       }

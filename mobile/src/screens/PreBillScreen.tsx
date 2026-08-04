@@ -341,12 +341,17 @@ export default function PreBillScreen() {
   };
 
   const addToDummy = async () => {
-    await supabase.from('pre_bills').update({ is_dummy: true }).in('id', [...selected]);
+    const { error } = await supabase.from('pre_bills').update({ is_dummy: true }).in('id', [...selected]);
+    if (error) {
+      Alert.alert('Error', 'Run this SQL in Supabase first:\n\nALTER TABLE pre_bills ADD COLUMN IF NOT EXISTS is_dummy BOOLEAN DEFAULT FALSE;');
+      return;
+    }
     setSelected(new Set()); load();
   };
 
   const removeFromDummy = async () => {
-    await supabase.from('pre_bills').update({ is_dummy: false }).in('id', [...selected]);
+    const { error } = await supabase.from('pre_bills').update({ is_dummy: false }).in('id', [...selected]);
+    if (error) { Alert.alert('Error', error.message); return; }
     setSelected(new Set()); load();
   };
 
