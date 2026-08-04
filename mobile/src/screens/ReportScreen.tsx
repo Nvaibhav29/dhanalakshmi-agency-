@@ -28,10 +28,10 @@ export async function runWeeklyExportIfDue() {
     const from = last || '2000-01-01';
     const { data: bills } = await supabase
       .from('bills')
-      .select('bill_no, total_amount, paid_amount, bill_date, updated_at, stores(name,store_code)')
+      .select('bill_no, total_amount, paid_amount, bill_date, created_at, stores(name,store_code)')
       .eq('status', 'paid')
-      .gte('updated_at', from)
-      .order('updated_at', { ascending: true });
+      .gte('created_at', from)
+      .order('created_at', { ascending: true });
 
     if (!bills || bills.length === 0) {
       await AsyncStorage.setItem(LAST_EXPORT_KEY, now.toISOString());
@@ -50,7 +50,7 @@ export async function runWeeklyExportIfDue() {
     // Append new rows
     const newRows = bills.map((b: any) => {
       const store = b.stores as any;
-      const clearedDate = b.updated_at ? b.updated_at.split('T')[0] : '';
+      const clearedDate = b.created_at ? b.created_at.split('T')[0] : '';
       return [
         b.bill_no,
         `"${store?.name || ''}"`,
@@ -311,7 +311,7 @@ export default function ReportScreen() {
                     <View style={{ alignItems: 'flex-end' }}>
                       <View style={s.clearedBadge}><Text style={s.clearedBadgeText}>✓ Cleared</Text></View>
                       <Text style={s.paidAmt}>{fmtINR(bill.total_amount)}</Text>
-                      <Text style={s.paidDate}>{fmtDate(bill.updated_at)}</Text>
+                      <Text style={s.paidDate}>{fmtDate(bill.created_at)}</Text>
                     </View>
                   </View>
                   <TouchableOpacity style={s.histBtn} onPress={() => loadHistory(bill.id)}>
