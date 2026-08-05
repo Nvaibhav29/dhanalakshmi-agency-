@@ -60,7 +60,7 @@ export default function DashboardScreen({ navigation }: any) {
       {/* Header */}
       <View style={s.header}>
         <View>
-          <Text style={s.greeting}>{greeting()}, {profile?.name?.split(' ')[0]} 👋</Text>
+          <Text style={s.greeting}>{greeting()}, {profile?.name?.split(' ')[0]?.replace(/^./, (c: string) => c.toUpperCase())} 👋</Text>
           <Text style={s.date}>{new Date().toLocaleDateString('en-IN', { weekday:'long', day:'numeric', month:'long' })}</Text>
         </View>
         <TouchableOpacity style={s.avatarBtn} onPress={() => supabase.auth.signOut()}>
