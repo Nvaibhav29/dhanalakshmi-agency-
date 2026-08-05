@@ -34,20 +34,27 @@ export default function BillsScreen() {
 
   const load = async () => {
     // IST today midnight
-    const todayIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const todayIST   = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().split('T')[0];
     const todayStart = todayIST + 'T00:00:00+05:30';
 
-    // Two separate queries — more reliable than complex .or()
-    const [activeRes, clearedTodayRes, storesRes] = await Promise.all([
-      // 1. All NOT paid bills (pending + partial) — always show
+    // Step 1: active bills + today's collections + stores in parallel
+    const [activeRes, todayColRes, storesRes] = await Promise.all([
       supabase.from('bills').select('*,stores(name)').neq('status', 'paid').order('bill_date', { ascending: false }),
-      // 2. Bills cleared TODAY only — visible until midnight, then gone
-      supabase.from('bills').select('*,stores(name)').eq('status', 'paid').gte('updated_at', todayStart).order('updated_at', { ascending: false }),
+      // Use collections table (has collected_at) to find bills cleared today
+      supabase.from('collections').select('bill_id').gte('collected_at', todayStart),
       supabase.from('stores').select('id,name,route').eq('is_active', true).order('name'),
     ]);
 
-    // Merge: active bills first, then today's cleared bills at the bottom
-    const billData  = [...(activeRes.data || []), ...(clearedTodayRes.data || [])];
+    // Step 2: Get paid bill details for the ones collected today
+    const todayBillIds = [...new Set((todayColRes.data || []).map((c: any) => c.bill_id))] as string[];
+    let clearedToday: any[] = [];
+    if (todayBillIds.length > 0) {
+      const { data } = await supabase.from('bills').select('*,stores(name)').eq('status', 'paid').in('id', todayBillIds);
+      clearedToday = data || [];
+    }
+
+    // Merge: active bills first, then today's cleared at bottom
+    const billData  = [...(activeRes.data || []), ...clearedToday];
     const storeData = storesRes.data || [];
     setBills(billData);
     applyFilter(billData, search, statusFilter);

@@ -438,8 +438,7 @@ export default function PreBillScreen() {
                 {allVisibleSelected ? '✓ Deselect All' : '☑ Select All'}
               </Text>
             </TouchableOpacity>
-          )}
-          <TouchableOpacity style={s.clearChip} onPress={clearAll}><Text style={s.clearChipText}>🗑 Clear All</Text></TouchableOpacity>
+            )}
         </ScrollView>
       )}
 
@@ -474,9 +473,6 @@ export default function PreBillScreen() {
                 <Text style={s.dummyBtnText}>Add to All</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity style={s.deleteBtn} onPress={deleteSelected}>
-              <Text style={s.deleteBtnText}>🗑 Delete</Text>
-            </TouchableOpacity>
           </View>
         </View>
       )}

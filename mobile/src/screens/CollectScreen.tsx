@@ -332,7 +332,7 @@ const s = StyleSheet.create({
 
   amtRow:             { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgInput, borderRadius: 12, borderWidth: 1, borderColor: colors.borderFocus, paddingHorizontal: 14, height: 56, marginBottom: 16 },
   rupeeSign:          { fontSize: 28, color: colors.accent, fontWeight: '700', marginRight: 8 },
-  amtInput:           { flex: 1, color: colors.text, fontSize: 36, fontWeight: '700' },
+  amtInput:           { flex: 1, color: colors.text, fontSize: 22, fontWeight: '700' },
   dateInput:          { backgroundColor: colors.bgInput, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, height: 48, color: colors.text, fontSize: 15, marginBottom: 24 },
   modalBtns:          { flexDirection: 'row', gap: 12 },
   cancelBtn:          { flex: 1, borderRadius: 14, height: 50, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },

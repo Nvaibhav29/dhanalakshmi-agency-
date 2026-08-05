@@ -1,8 +1,9 @@
 // src/navigation/AppNavigator.tsx
 import React from 'react';
-import { View, Text, Platform } from 'react-native';
+import { View, Text } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 import DashboardScreen from '../screens/DashboardScreen';
 import CollectScreen   from '../screens/CollectScreen';
@@ -16,12 +17,13 @@ const Stack = createNativeStackNavigator();
 function TabIcon({ emoji, focused }: { emoji: string; focused: boolean }) {
   return (
     <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontSize: focused ? 22 : 20, opacity: focused ? 1 : 0.5 }}>{emoji}</Text>
+      <Text style={{ fontSize: focused ? 28 : 26, opacity: focused ? 1 : 0.5 }}>{emoji}</Text>
     </View>
   );
 }
 
 function MainTabs() {
+  const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
       screenOptions={{
@@ -33,7 +35,9 @@ function MainTabs() {
           backgroundColor:  colors.bgCard,
           borderTopColor:   colors.border,
           borderTopWidth:   1,
-          paddingTop:       6,
+          height:           68 + insets.bottom,
+          paddingBottom:    insets.bottom + 10,
+          paddingTop:       8,
         },
         tabBarActiveTintColor:   colors.accent,
         tabBarInactiveTintColor: colors.textDim,
@@ -59,6 +63,7 @@ function MainTabs() {
     </Tab.Navigator>
   );
 }
+
 
 export default function AppNavigator() {
   return (
