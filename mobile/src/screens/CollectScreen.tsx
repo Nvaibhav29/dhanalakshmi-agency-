@@ -6,6 +6,8 @@ import {
   Platform, Alert, Keyboard,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
 
@@ -30,6 +32,8 @@ export default function CollectScreen() {
   });
   const [saving,       setSaving]       = useState(false);
   const [userId,       setUserId]       = useState('');
+  const [cashLocked,   setCashLocked]   = useState(false);
+  const insets = useSafeAreaInsets();
 
   // IST date helper — avoids wrong date when UTC != IST date
   const getISTDate = () => {
@@ -66,7 +70,16 @@ export default function CollectScreen() {
     setLoading(false);
   };
 
-  useFocusEffect(useCallback(() => { setLoading(true); load(); }, []));
+  useFocusEffect(useCallback(() => {
+    setLoading(true);
+    const init = async () => {
+      const submitted = await AsyncStorage.getItem('cash_submitted_date');
+      const today = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().split('T')[0];
+      setCashLocked(submitted === today);
+      await load();
+    };
+    init();
+  }, []));
 
   const applyFilter = (list: Store[], q: string, route: string) => {
     let r = list;
@@ -153,8 +166,12 @@ export default function CollectScreen() {
           ? <Text style={s.pending}>Pending: {fmtINR(item.pendingBalance)}</Text>
           : <Text style={s.cleared}>All Cleared ✓</Text>}
       </View>
-      <TouchableOpacity style={s.collectBtn} onPress={() => openCollect(item)}>
-        <Text style={s.collectBtnText}>Collect</Text>
+      <TouchableOpacity
+        style={[s.collectBtn, cashLocked && { opacity: 0.4 }]}
+        onPress={() => !cashLocked && openCollect(item)}
+        disabled={cashLocked}
+      >
+        <Text style={s.collectBtnText}>{cashLocked ? '🔒' : 'Collect'}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -186,6 +203,16 @@ export default function CollectScreen() {
           ))}
         </ScrollView>
       </View>
+
+      {cashLocked && (
+        <View style={s.lockedBanner}>
+          <Text style={s.lockedIcon}>🔒</Text>
+          <View>
+            <Text style={s.lockedTitle}>Cash Submitted for Today</Text>
+            <Text style={s.lockedSub}>Collections locked until midnight</Text>
+          </View>
+        </View>
+      )}
 
       {loading
         ? <View style={s.center}><ActivityIndicator color={colors.accent} /></View>
@@ -274,7 +301,7 @@ export default function CollectScreen() {
                     : <Text style={s.saveBtnText}>Save Collection</Text>}
                 </TouchableOpacity>
               </View>
-              <View style={{ height: 20 }} />
+              <View style={{ height: insets.bottom + 20 }} />
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
@@ -339,4 +366,9 @@ const s = StyleSheet.create({
   cancelBtnText:      { color: colors.textMuted, fontWeight: '600' },
   saveBtn:            { flex: 2, backgroundColor: colors.accent, borderRadius: 14, height: 50, alignItems: 'center', justifyContent: 'center' },
   saveBtnText:        { color: '#fff', fontWeight: '700', fontSize: 15 },
+
+  lockedBanner:       { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginBottom: 8, backgroundColor: colors.dangerSoft, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: colors.danger + '44' },
+  lockedIcon:         { fontSize: 24 },
+  lockedTitle:        { fontSize: 14, fontWeight: '700', color: colors.danger },
+  lockedSub:          { fontSize: 12, color: colors.textMuted, marginTop: 2 },
 });

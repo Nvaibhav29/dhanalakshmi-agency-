@@ -6,6 +6,7 @@ import {
   KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
 
@@ -13,6 +14,7 @@ type Bill  = { id: string; bill_no: string; bill_date: string; total_amount: num
 type Store = { id: string; name: string; route: string; };
 
 export default function BillsScreen() {
+  const insets = useSafeAreaInsets();
   const [bills,        setBills]        = useState<Bill[]>([]);
   const [filtered,     setFiltered]     = useState<Bill[]>([]);
   const [search,       setSearch]       = useState('');
@@ -163,7 +165,7 @@ export default function BillsScreen() {
       {/* History Modal */}
       <Modal visible={!!historyBill} transparent animationType="slide" onRequestClose={() => setHistoryBill(null)}>
         <View style={s.overlay}>
-          <View style={s.modalCard}>
+          <View style={[s.modalCard, { paddingBottom: Math.max(insets.bottom, 16) }]}>
             <View style={s.handle} />
             <Text style={s.modalTitle}>Payment History</Text>
             <Text style={s.modalSub}>{historyBill?.bill_no} · {historyBill?.stores?.name}</Text>

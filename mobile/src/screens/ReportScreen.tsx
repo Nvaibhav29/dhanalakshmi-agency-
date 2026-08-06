@@ -97,6 +97,9 @@ export default function ReportScreen() {
   const [expanded,     setExpanded]     = useState<Set<string>>(new Set());
   const [histData,     setHistData]     = useState<Record<string, any[]>>({});
   const [exporting,    setExporting]    = useState(false);
+  const [cashSubmitted, setCashSubmitted] = useState(false);
+
+  const todayIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().split('T')[0];
 
   // ── Load daily report ────────────────────────────────────────────────────
   const loadDaily = async () => {
@@ -119,8 +122,15 @@ export default function ReportScreen() {
 
   useFocusEffect(useCallback(() => {
     setLoading(true);
-    loadDaily();
-    runWeeklyExportIfDue(); // auto-run weekly export silently
+    const init = async () => {
+      // Check if cash already submitted today
+      const submitted = await AsyncStorage.getItem('cash_submitted_date');
+      const today = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().split('T')[0];
+      setCashSubmitted(submitted === today);
+      await loadDaily();
+    };
+    init();
+    runWeeklyExportIfDue();
   }, [selectedDate, tab]));
 
   // ── Load paid bills ──────────────────────────────────────────────────────
@@ -200,6 +210,22 @@ export default function ReportScreen() {
     setSelectedDate(d.toISOString().split('T')[0]);
   };
 
+  const submitCash = async () => {
+    Alert.alert(
+      '💵 Submit Cash',
+      `Submit today's collection of ${fmtINR(stats.collected)}?\n\nThis will lock new collections until midnight.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: '✓ Submit', onPress: async () => {
+          const today = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().split('T')[0];
+          await AsyncStorage.setItem('cash_submitted_date', today);
+          setCashSubmitted(true);
+          Alert.alert('✅ Submitted', `₹${fmtINR(stats.collected)} marked as submitted.\nCollections locked until midnight.`);
+        }}
+      ]
+    );
+  };
+
   return (
     <View style={s.root}>
       {/* Tab switcher */}
@@ -249,6 +275,18 @@ export default function ReportScreen() {
                 <Text style={s.totalLabel}>Total Collected</Text>
                 <Text style={s.totalVal}>{fmtINR(stats.collected)}</Text>
               </View>
+            )}
+
+            {/* Submit Cash button — only for today, only when there are collections */}
+            {collections.length > 0 && selectedDate === todayIST && (
+              cashSubmitted
+                ? <View style={s.submittedBadge}>
+                    <Text style={s.submittedIcon}>✅</Text>
+                    <Text style={s.submittedText}>Cash Submitted for Today</Text>
+                  </View>
+                : <TouchableOpacity style={s.submitCashBtn} onPress={submitCash}>
+                    <Text style={s.submitCashText}>💵 Submit Cash</Text>
+                  </TouchableOpacity>
             )}
           </>}
           <View style={{ height: 40 }} />
@@ -389,6 +427,12 @@ const s = StyleSheet.create({
   totalCard:    { margin: 16, backgroundColor: colors.successSoft, borderRadius: 16, padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: colors.success + '44' },
   totalLabel:   { fontSize: 14, color: colors.success, fontWeight: '600' },
   totalVal:     { fontSize: 22, fontWeight: '800', color: colors.success },
+
+  submitCashBtn:  { marginHorizontal: 16, marginBottom: 8, backgroundColor: colors.accent, borderRadius: 16, height: 54, alignItems: 'center', justifyContent: 'center' },
+  submitCashText: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  submittedBadge: { marginHorizontal: 16, marginBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.successSoft, borderRadius: 16, height: 54, borderWidth: 1, borderColor: colors.success + '55' },
+  submittedIcon:  { fontSize: 20 },
+  submittedText:  { fontSize: 15, fontWeight: '700', color: colors.success },
 
   // Paid bills
   rangeCard:    { marginHorizontal: 16, marginBottom: 8, backgroundColor: colors.bgCard, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.border },
