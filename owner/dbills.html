@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>D Bills — CollectPro Owner</title>
+  <meta name="description" content="Manage D Bills (pre-bills). Add bills manually and track their status." />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+<div class="overlay" id="overlay"></div>
+<div class="app-layout">
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏪</div>
+      <div><div class="logo-text-main">CollectPro</div><div class="logo-text-sub">Owner Panel</div></div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Overview</div>
+      <a href="dashboard.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+      <div class="nav-section-label">Manage</div>
+      <a href="stores.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        Stores
+      </a>
+      <a href="bills.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Bills
+      </a>
+      <a href="dbills.html" class="nav-item active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        D Bills
+      </a>
+      <div class="nav-section-label">Reports</div>
+      <a href="reports.html" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Reports
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-avatar" id="user-avatar">O</div>
+        <div class="user-info"><div class="user-name" id="user-name">Owner</div><div class="user-role" id="user-role">Owner</div></div>
+        <button class="logout-btn" id="logout-btn" title="Sign out">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main-content">
+    <div class="topbar">
+      <div class="flex-center gap-12">
+        <button class="hamburger" id="hamburger">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">D Bills</span>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="openModal('add-dbill-modal')">+ Add D Bill</button>
+    </div>
+
+    <div class="page-content">
+      <div class="page-header">
+        <h1>D Bills Management</h1>
+        <p>Manually add and manage distributor pre-bills. Bills added here appear in the employee mobile app.</p>
+      </div>
+
+      <!-- Filters -->
+      <div class="flex-between mb-16 gap-12" style="flex-wrap:wrap">
+        <div class="search-wrapper" style="flex:1;min-width:200px;max-width:300px">
+          <span class="search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+          <input id="search-input" type="search" class="form-control" placeholder="Search bill no or store..." oninput="filterDBills()" />
+        </div>
+        <div class="flex-center gap-12">
+          <select id="status-filter" class="form-control" style="width:auto" onchange="filterDBills()">
+            <option value="">All Status</option>
+            <option value="matched">Matched</option>
+            <option value="notfound">Not Found</option>
+            <option value="added">Added</option>
+            <option value="error">Error</option>
+          </select>
+          <select id="dummy-filter" class="form-control" style="width:auto" onchange="filterDBills()">
+            <option value="">All</option>
+            <option value="false">Normal</option>
+            <option value="true">Dummy</option>
+          </select>
+          <select id="store-filter" class="form-control" style="width:auto;min-width:150px" onchange="filterDBills()">
+            <option value="">All Stores</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Summary chips -->
+      <div id="summary-bar" class="flex-center gap-12 mb-16" style="flex-wrap:wrap"></div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Bill No</th>
+              <th>Store</th>
+              <th>Date</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th>Type</th>
+              <th>Added On</th>
+            </tr>
+          </thead>
+          <tbody id="dbills-body">
+            <tr><td colspan="7" class="table-empty"><span class="empty-icon">⏳</span><p>Loading D Bills...</p></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Add D Bill Modal -->
+<div class="modal-overlay" id="add-dbill-modal" style="display:none" onclick="if(event.target===this){closeModal('add-dbill-modal');resetDBillModal()}">
+  <div class="modal" style="max-width:620px">
+    <div class="modal-header">
+      <h3>Add D Bill Manually</h3>
+      <button class="modal-close" onclick="closeModal('add-dbill-modal');resetDBillModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <form id="dbill-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Bill Number *</label>
+            <input id="db-billno" type="text" class="form-control" placeholder="e.g. W08A500804" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Bill Date *</label>
+            <input id="db-date" type="date" class="form-control" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Store *</label>
+          <div class="flex gap-8 mb-8" style="flex-wrap:wrap">
+            <div class="search-wrapper" style="flex:3;min-width:140px">
+              <span class="search-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+              <input id="modal-store-search" type="search" class="form-control" placeholder="Search store or code..." oninput="filterModalStores()" />
+            </div>
+            <select id="modal-route-filter" class="form-control" style="flex:1.5;min-width:100px" onchange="filterModalStores()">
+              <option value="">All Routes</option>
+            </select>
+          </div>
+          <div id="modal-store-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:8px;max-height:210px;overflow-y:auto;padding:2px"></div>
+          <div id="selected-store-label" style="margin-top:8px;font-size:.8125rem;color:var(--accent);font-weight:600"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Total Amount *</label>
+          <div class="input-group">
+            <span class="input-prefix">₹</span>
+            <input id="db-amount" type="number" min="1" step="0.01" class="form-control" placeholder="1000" required />
+          </div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('add-dbill-modal');resetDBillModal()">Cancel</button>
+      <button class="btn btn-primary" id="dbill-save-btn" onclick="saveDBill()">Save D Bill</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script src="../js/utils.js"></script>
+<script>
+  let allDBills = [], stores = [], selectedStoreId = null;
+
+  (async () => {
+    const profile = await requireAuth('owner');
+    if (!profile) return;
+    setupSidebar(profile);
+    document.getElementById('db-date').value = todayISO();
+    await Promise.all([loadStores(), loadDBills()]);
+  })();
+
+  async function loadStores() {
+    const { data } = await _supabase.from('stores').select('id,name,store_code,route').eq('is_active', true).order('route,name');
+    stores = data || [];
+    // Populate store filter dropdown
+    const sel = document.getElementById('store-filter');
+    sel.innerHTML = '<option value="">All Stores</option>' + stores.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+    // Populate modal route filter
+    const routes = [...new Set(stores.map(s => s.route).filter(Boolean))].sort();
+    const routeSel = document.getElementById('modal-route-filter');
+    routeSel.innerHTML = '<option value="">All Routes</option>' + routes.map(r => `<option value="${r}">${r}</option>`).join('');
+    filterModalStores();
+  }
+
+  async function loadDBills() {
+    const { data } = await _supabase.from('pre_bills').select('*, stores(name)').order('created_at', { ascending: false });
+    allDBills = data || [];
+    renderSummary(allDBills);
+    renderDBills(allDBills);
+  }
+
+  function renderSummary(bills) {
+    const counts = { matched: 0, notfound: 0, added: 0, error: 0, dummy: 0 };
+    bills.forEach(b => {
+      if (b.is_dummy) counts.dummy++;
+      else if (counts[b.status] !== undefined) counts[b.status]++;
+    });
+    document.getElementById('summary-bar').innerHTML = `
+      <span style="background:var(--success-soft);color:var(--success);padding:4px 14px;border-radius:20px;font-size:.8rem;font-weight:700">✓ Matched: ${counts.matched}</span>
+      <span style="background:var(--warning-soft);color:var(--warning);padding:4px 14px;border-radius:20px;font-size:.8rem;font-weight:700">? Not Found: ${counts.notfound}</span>
+      <span style="background:var(--accent-soft);color:var(--accent);padding:4px 14px;border-radius:20px;font-size:.8rem;font-weight:700">+ Added: ${counts.added}</span>
+      <span style="background:var(--danger-soft);color:var(--danger);padding:4px 14px;border-radius:20px;font-size:.8rem;font-weight:700">✕ Error: ${counts.error}</span>
+      <span style="background:#7c3aed22;color:#7c3aed;padding:4px 14px;border-radius:20px;font-size:.8rem;font-weight:700">🗂 Dummy: ${counts.dummy}</span>
+    `;
+  }
+
+  function renderDBills(bills) {
+    const tbody = document.getElementById('dbills-body');
+    if (!bills.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="table-empty"><span class="empty-icon">📤</span><p>No D Bills yet. Add your first one!</p></td></tr>`;
+      return;
+    }
+    const statusColors = { matched: 'success', notfound: 'warning', added: 'accent', error: 'danger' };
+    tbody.innerHTML = bills.map(b => `
+      <tr>
+        <td><span style="font-weight:700;color:var(--accent)">${b.bill_no}</span></td>
+        <td style="color:var(--text-primary)">${b.stores?.name || '—'}</td>
+        <td class="text-muted">${fmtDate(b.bill_date)}</td>
+        <td style="font-weight:600">${fmt(b.total_amount)}</td>
+        <td>${statusBadge(b.status)}</td>
+        <td>${b.is_dummy ? '<span style="background:#7c3aed22;color:#7c3aed;padding:2px 10px;border-radius:20px;font-size:.75rem;font-weight:700">🗂 Dummy</span>' : '<span style="color:var(--text-muted);font-size:.8rem">Normal</span>'}</td>
+        <td class="text-muted">${fmtDate(b.created_at)}</td>
+      </tr>`).join('');
+  }
+
+  function filterDBills() {
+    const q  = document.getElementById('search-input').value.toLowerCase();
+    const st = document.getElementById('status-filter').value;
+    const sv = document.getElementById('store-filter').value;
+    const dm = document.getElementById('dummy-filter').value;
+    const filtered = allDBills.filter(b =>
+      (!q  || b.bill_no.toLowerCase().includes(q) || b.stores?.name?.toLowerCase().includes(q)) &&
+      (!st || b.status === st) &&
+      (!sv || b.store_id === sv) &&
+      (dm === '' || String(b.is_dummy) === dm)
+    );
+    renderDBills(filtered);
+  }
+
+  function filterModalStores() {
+    const q = document.getElementById('modal-store-search').value.toLowerCase();
+    const r = document.getElementById('modal-route-filter').value;
+    const filtered = stores.filter(s =>
+      (!q || s.name.toLowerCase().includes(q) || (s.store_code||'').toLowerCase().includes(q)) &&
+      (!r || s.route === r)
+    );
+    const grid = document.getElementById('modal-store-grid');
+    if (!filtered.length) { grid.innerHTML = '<div style="color:var(--text-muted);font-size:.8rem;padding:12px;grid-column:1/-1">No stores match</div>'; return; }
+    grid.innerHTML = filtered.map(s => `
+      <button type="button" id="ms-${s.id}" onclick="selectModalStore('${s.id}','${s.name.replace(/'/g,"\\'")}') " style="
+        text-align:left;background:var(--bg-card);border:1.5px solid ${selectedStoreId===s.id?'var(--accent)':'var(--border)'};
+        border-radius:var(--radius-md);padding:10px;cursor:pointer;transition:var(--transition);
+        ${selectedStoreId===s.id?'background:var(--accent-soft);':''}
+      ">
+        <div style="font-weight:700;font-size:.8rem;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.name}</div>
+        <div style="font-size:.7rem;color:var(--text-muted)"># ${s.store_code||'—'}</div>
+        <div style="font-size:.7rem;color:var(--text-muted);margin-top:2px">📍 ${s.route||'—'}</div>
+      </button>`).join('');
+  }
+
+  function selectModalStore(id, name) {
+    selectedStoreId = id;
+    document.getElementById('selected-store-label').textContent = '✓ Selected: ' + name;
+    filterModalStores();
+  }
+
+  function resetDBillModal() {
+    selectedStoreId = null;
+    document.getElementById('selected-store-label').textContent = '';
+    document.getElementById('modal-store-search').value = '';
+    document.getElementById('modal-route-filter').value = '';
+    filterModalStores();
+  }
+
+  async function saveDBill() {
+    const bill_no      = document.getElementById('db-billno').value.trim().toUpperCase();
+    const bill_date    = document.getElementById('db-date').value;
+    const store_id     = selectedStoreId;
+    const total_amount = parseFloat(document.getElementById('db-amount').value);
+
+    if (!bill_no || !bill_date || !store_id || !total_amount) {
+      showToast('All fields including store selection are required', 'warning');
+      return;
+    }
+
+    const btn = document.getElementById('dbill-save-btn');
+    btnLoading(btn, true, 'Save D Bill');
+
+    const { error } = await _supabase.from('pre_bills').insert({
+      bill_no,
+      bill_date,
+      store_id,
+      total_amount,
+      status: 'added',
+      is_dummy: false,
+    });
+
+    btnLoading(btn, false, 'Save D Bill');
+
+    if (error) {
+      showToast(error.message.includes('unique') ? `Bill ${bill_no} already exists!` : error.message, 'error');
+      return;
+    }
+
+    showToast(`D Bill ${bill_no} added successfully!`, 'success');
+    closeModal('add-dbill-modal');
+    resetDBillModal();
+    document.getElementById('dbill-form').reset();
+    document.getElementById('db-date').value = todayISO();
+    await loadDBills();
+  }
+</script>
+</body>
+</html>
