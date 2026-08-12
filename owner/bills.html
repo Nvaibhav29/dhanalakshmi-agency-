@@ -102,10 +102,11 @@
               <th>Balance</th>
               <th>Status</th>
               <th>History</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="bills-body">
-            <tr><td colspan="8" class="table-empty"><span class="empty-icon">⏳</span><p>Loading bills...</p></td></tr>
+            <tr><td colspan="9" class="table-empty"><span class="empty-icon">⏳</span><p>Loading bills...</p></td></tr>
           </tbody>
         </table>
       </div>
@@ -185,6 +186,57 @@
   </div>
 </div>
 
+<!-- Edit Bill Modal -->
+<div class="modal-overlay" id="edit-bill-modal" style="display:none" onclick="if(event.target===this)closeModal('edit-bill-modal')">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <h3>✏️ Edit Bill</h3>
+      <button class="modal-close" onclick="closeModal('edit-bill-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Bill Number *</label>
+        <input id="edit-billno" type="text" class="form-control" required />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Bill Date *</label>
+        <input id="edit-date" type="date" class="form-control" required />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Total Amount *</label>
+        <div class="input-group">
+          <span class="input-prefix">₹</span>
+          <input id="edit-amount" type="number" min="0.01" step="0.01" class="form-control" required />
+        </div>
+        <p class="text-xs text-muted" style="margin-top:6px">⚠️ Changing total amount will recalculate the balance automatically.</p>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('edit-bill-modal')">Cancel</button>
+      <button class="btn btn-primary" id="edit-save-btn" onclick="saveEditBill()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Bill Confirm Modal -->
+<div class="modal-overlay" id="delete-bill-modal" style="display:none" onclick="if(event.target===this)closeModal('delete-bill-modal')">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header">
+      <h3>🗑️ Delete Bill</h3>
+      <button class="modal-close" onclick="closeModal('delete-bill-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="color:var(--text-primary);font-size:.95rem">Are you sure you want to delete bill:</p>
+      <p id="delete-bill-label" style="font-weight:800;color:var(--danger);font-size:1.1rem;margin:12px 0"></p>
+      <p class="text-sm text-muted">⚠️ This will <strong>permanently delete</strong> the bill and all its payment collections. This cannot be undone.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('delete-bill-modal')">Cancel</button>
+      <button class="btn" id="confirm-delete-bill-btn" style="background:var(--danger);color:#fff" onclick="confirmDeleteBill()">Yes, Delete</button>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../js/config.js"></script>
 <script src="../js/utils.js"></script>
@@ -221,7 +273,7 @@
   function renderBills(bills) {
     const tbody = document.getElementById('bills-body');
     if (!bills.length) {
-      tbody.innerHTML = `<tr><td colspan="8" class="table-empty"><span class="empty-icon">📄</span><p>No bills yet. Add your first bill!</p></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" class="table-empty"><span class="empty-icon">📄</span><p>No bills yet. Add your first bill!</p></td></tr>`;
       return;
     }
     tbody.innerHTML = bills.map(b => `
@@ -234,6 +286,12 @@
         <td class="${b.balance > 0 ? 'text-warning text-bold' : 'text-muted'}">${fmt(b.balance)}</td>
         <td>${statusBadge(b.status)}</td>
         <td><button class="btn btn-sm btn-secondary" onclick="showHistory('${b.id}','${b.bill_no}')">History</button></td>
+        <td>
+          <div class="flex-center gap-8">
+            <button class="btn btn-sm" style="background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent)30" onclick="openEditModal('${b.id}')" title="Edit bill">✏️</button>
+            <button class="btn btn-sm" style="background:#ef444418;color:#ef4444;border:1px solid #ef444430" onclick="promptDeleteBill('${b.id}','${b.bill_no}')" title="Delete bill">🗑️</button>
+          </div>
+        </td>
       </tr>`).join('');
   }
 
@@ -347,6 +405,75 @@
       }).join('') + '</div>';
     }
     document.getElementById('history-body').innerHTML = html;
+  }
+
+  // ── Edit Bill ─────────────────────────────────────────────────────────────
+  let editingBillId = null;
+
+  function openEditModal(billId) {
+    const bill = allBills.find(b => b.id === billId);
+    if (!bill) return;
+    editingBillId = billId;
+    document.getElementById('edit-billno').value  = bill.bill_no;
+    document.getElementById('edit-date').value    = bill.bill_date;
+    document.getElementById('edit-amount').value  = bill.total_amount;
+    openModal('edit-bill-modal');
+  }
+
+  async function saveEditBill() {
+    const bill_no      = document.getElementById('edit-billno').value.trim();
+    const bill_date    = document.getElementById('edit-date').value;
+    const total_amount = parseFloat(document.getElementById('edit-amount').value);
+
+    if (!bill_no || !bill_date || !total_amount) { showToast('All fields are required', 'warning'); return; }
+
+    const btn = document.getElementById('edit-save-btn');
+    btnLoading(btn, true, 'Save Changes');
+
+    // Recalculate balance = total - paid
+    const bill      = allBills.find(b => b.id === editingBillId);
+    const paid      = bill?.paid_amount || 0;
+    const balance   = Math.max(total_amount - paid, 0);
+    const newStatus = balance === 0 ? 'paid' : (paid > 0 ? 'partial' : 'pending');
+
+    const { error } = await _supabase.from('bills').update({
+      bill_no, bill_date, total_amount, balance, status: newStatus,
+    }).eq('id', editingBillId);
+
+    btnLoading(btn, false, 'Save Changes');
+    if (error) { showToast('Update failed: ' + error.message, 'error'); return; }
+
+    showToast(`Bill ${bill_no} updated!`, 'success');
+    closeModal('edit-bill-modal');
+    editingBillId = null;
+    await loadBills();
+  }
+
+  // ── Delete Bill ───────────────────────────────────────────────────────────
+  let deletingBillId = null;
+
+  function promptDeleteBill(billId, billNo) {
+    deletingBillId = billId;
+    document.getElementById('delete-bill-label').textContent = billNo;
+    openModal('delete-bill-modal');
+  }
+
+  async function confirmDeleteBill() {
+    if (!deletingBillId) return;
+    const btn = document.getElementById('confirm-delete-bill-btn');
+    btnLoading(btn, true, 'Deleting...');
+
+    // Cascade: delete collections first, then the bill
+    await _supabase.from('collections').delete().eq('bill_id', deletingBillId);
+    const { error } = await _supabase.from('bills').delete().eq('id', deletingBillId);
+
+    btnLoading(btn, false, 'Yes, Delete');
+    if (error) { showToast('Delete failed: ' + error.message, 'error'); return; }
+
+    showToast('Bill deleted successfully', 'success');
+    closeModal('delete-bill-modal');
+    deletingBillId = null;
+    await loadBills();
   }
 </script>
 </body>
