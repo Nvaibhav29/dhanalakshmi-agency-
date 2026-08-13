@@ -153,8 +153,24 @@ async function loadStores() {
 }
 
 async function loadBills() {
-  const { data } = await db.from('bills').select('*,stores(name)').order('created_at', { ascending: false });
-  allBills = data || [];
+  const todayStart = todayIST() + 'T00:00:00+05:30';
+
+  // Step 1: all non-paid bills + today's collections (parallel)
+  const [activeRes, todayColRes] = await Promise.all([
+    db.from('bills').select('*,stores(name)').neq('status', 'paid').order('bill_date', { ascending: false }),
+    db.from('collections').select('bill_id').gte('collected_at', todayStart),
+  ]);
+
+  // Step 2: paid bills that were collected TODAY only
+  const todayBillIds = [...new Set((todayColRes.data || []).map(c => c.bill_id))];
+  let clearedToday = [];
+  if (todayBillIds.length > 0) {
+    const { data } = await db.from('bills').select('*,stores(name)').eq('status', 'paid').in('id', todayBillIds);
+    clearedToday = data || [];
+  }
+
+  // Merge: active bills first, then today's cleared at bottom
+  allBills = [...(activeRes.data || []), ...clearedToday];
   renderPage();
 }
 

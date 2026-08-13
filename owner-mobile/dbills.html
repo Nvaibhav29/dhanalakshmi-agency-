@@ -10,11 +10,12 @@
     .bill-card {
       background: var(--bg-card); border: 1px solid var(--border);
       border-radius: 14px; padding: 14px; margin-bottom: 8px;
-      display: flex; align-items: center; gap: 12px;
+      display: flex; flex-direction: column; gap: 10px;
       transition: var(--transition);
     }
     .bill-card.selected { border-color: var(--accent); background: var(--accent-soft); }
     .bill-card.added    { opacity: 0.45; }
+    .bill-card-row { display: flex; align-items: center; gap: 12px; }
     .cb-box {
       width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--border);
       display: flex; align-items: center; justify-content: center;
@@ -34,6 +35,18 @@
     .st-notfound { font-size: 11px; font-weight: 700; color: var(--warning); }
     .st-error    { font-size: 11px; font-weight: 700; color: var(--danger); }
     .st-dummy    { font-size: 10px; font-weight: 700; color: var(--purple); margin-top: 4px; }
+    .card-actions {
+      display: flex; gap: 8px; border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+    .card-actions button {
+      flex: 1; height: 34px; border-radius: 10px; font-size: 13px;
+      font-weight: 600; border: 1px solid var(--border); cursor: pointer;
+      background: var(--bg-card2); color: var(--text); display: flex;
+      align-items: center; justify-content: center; gap: 4px;
+    }
+    .card-actions .btn-edit  { color: var(--accent); border-color: var(--accent)44; background: var(--accent-soft); }
+    .card-actions .btn-del   { color: var(--danger); border-color: var(--danger)44; background: var(--danger-soft); }
     .bottom-bar {
       position: fixed; bottom: var(--nav-h); left: 0; right: 0; z-index: 95;
       background: var(--bg-card2); border-top: 1px solid var(--border);
@@ -50,17 +63,17 @@
   <button class="top-bar-action" id="logout-btn">⬠</button>
 </div>
 
-<div class="page" id="page">
-  <div class="loading-center"><span class="spinner"></span></div>
-</div>
-
-<!-- Bottom action bar (like mobile app) -->
+<!-- Bottom action bar (shows when items are selected) -->
 <div class="bottom-bar" id="action-bar">
   <span id="sel-count" style="font-size:14px;font-weight:600;color:var(--text-muted)">0 selected</span>
   <div class="flex-center gap-8">
     <button class="btn btn-primary btn-md" onclick="moveSelectedToBills()">✅ Add to Bills</button>
     <button class="btn btn-md" style="background:var(--bg-card);border:1px solid var(--border);color:var(--text)" onclick="markSelectedAsDummy()">🗂 Dummy</button>
   </div>
+</div>
+
+<div class="page" id="page">
+  <div class="loading-center"><span class="spinner"></span></div>
 </div>
 
 <button class="fab" onclick="openModal('add-modal')">＋</button>
@@ -94,13 +107,13 @@
         <label class="form-label">Store *</label>
         <div class="search-bar" style="margin-bottom:8px">
           <span class="search-icon">🔍</span>
-          <input id="a-store-search" placeholder="Search store..." oninput="filterStores()"/>
+          <input id="a-store-search" placeholder="Search store..." oninput="filterStores('add')"/>
         </div>
-        <select id="a-route-filter" class="form-control mb-8" onchange="filterStores()">
+        <select id="a-route-filter" class="form-control mb-8" onchange="filterStores('add')">
           <option value="">All Routes</option>
         </select>
-        <div class="store-grid" id="store-grid"></div>
-        <div id="store-label" class="text-sm text-accent mt-8 font-bold"></div>
+        <div class="store-grid" id="a-store-grid"></div>
+        <div id="a-store-label" class="text-sm text-accent mt-8 font-bold"></div>
       </div>
       <div class="form-group">
         <label class="form-label">Total Amount *</label>
@@ -117,10 +130,69 @@
   </div>
 </div>
 
+<!-- Edit D Bill Modal -->
+<div class="modal-overlay" id="edit-modal" onclick="if(event.target===this)closeModal('edit-modal')">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <span class="modal-title">✏️ Edit D Bill</span>
+      <button class="modal-close" onclick="closeModal('edit-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Bill Number *</label>
+        <input id="e-billno" class="form-control"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Bill Date *</label>
+        <input id="e-date" type="date" class="form-control"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Store</label>
+        <div class="search-bar" style="margin-bottom:8px">
+          <span class="search-icon">🔍</span>
+          <input id="e-store-search" placeholder="Search store..." oninput="filterStores('edit')"/>
+        </div>
+        <div class="store-grid" id="e-store-grid"></div>
+        <div id="e-store-label" class="text-sm text-accent mt-8 font-bold"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Total Amount *</label>
+        <div class="input-with-prefix">
+          <span class="input-prefix">₹</span>
+          <input id="e-amount" type="number" min="1" step="0.01"/>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-md" onclick="closeModal('edit-modal')">Cancel</button>
+      <button class="btn btn-primary btn-md" id="edit-btn" onclick="saveEdit()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete confirm modal -->
+<div class="modal-overlay center" id="del-modal" onclick="if(event.target===this)closeModal('del-modal')">
+  <div class="modal-sheet center-modal">
+    <div class="modal-header">
+      <span class="modal-title">🗑️ Delete D Bill</span>
+      <button class="modal-close" onclick="closeModal('del-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="text-sm text-muted">Delete bill <strong id="del-label" style="color:var(--danger)"></strong>?</p>
+      <p class="text-xs text-muted mt-8">⚠️ This cannot be undone.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-md" onclick="closeModal('del-modal')">Cancel</button>
+      <button class="btn btn-danger btn-md" id="del-btn" onclick="confirmDelete()">Delete</button>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
 <script>
-let allDBills = [], stores = [], selStoreId = null;
+let allDBills = [], stores = [], addStoreId = null, editStoreId = null, editBillId = null, delBillId = null;
 let activeFilter = '';
 let selected = new Set();
 
@@ -135,9 +207,8 @@ async function loadStores() {
   const { data } = await db.from('stores').select('id,name,store_code,route').eq('is_active', true).order('route,name');
   stores = data || [];
   const routes = [...new Set(stores.map(s => s.route).filter(Boolean))].sort();
-  const rs = document.getElementById('a-route-filter');
-  rs.innerHTML = '<option value="">All Routes</option>' + routes.map(r => `<option>${r}</option>`).join('');
-  filterStores();
+  document.getElementById('a-route-filter').innerHTML = '<option value="">All Routes</option>' + routes.map(r => `<option>${r}</option>`).join('');
+  filterStores('add');
 }
 
 async function loadDBills() {
@@ -148,23 +219,21 @@ async function loadDBills() {
   renderPage();
 }
 
+// ── Selection ─────────────────────────────────────
 function toggleSelect(id) {
   selected.has(id) ? selected.delete(id) : selected.add(id);
   updateActionBar();
-  // Update just this card visually
   const card = document.getElementById('card-' + id);
   const cb   = document.getElementById('cb-' + id);
   if (card) card.classList.toggle('selected', selected.has(id));
   if (cb)   cb.classList.toggle('checked', selected.has(id));
 }
-
 function updateActionBar() {
-  const n = selected.size;
-  const bar = document.getElementById('action-bar');
-  bar.classList.toggle('visible', n > 0);
-  document.getElementById('sel-count').textContent = `${n} selected`;
+  document.getElementById('action-bar').classList.toggle('visible', selected.size > 0);
+  document.getElementById('sel-count').textContent = `${selected.size} selected`;
 }
 
+// ── Render ────────────────────────────────────────
 function renderPage() {
   let filtered = allDBills;
   if (activeFilter === 'dummy') filtered = filtered.filter(b => b.is_dummy);
@@ -192,18 +261,24 @@ function renderPage() {
     ${filtered.length === 0
       ? `<div class="empty-state"><span class="empty-icon">📤</span><div class="empty-title">No D Bills</div><div class="empty-sub">Add a D Bill with the + button</div></div>`
       : filtered.map(b => `
-        <div class="bill-card ${selected.has(b.id)?'selected':''} ${b.status==='added'?'added':''}" id="card-${b.id}" onclick="toggleSelect('${b.id}')">
-          <div class="cb-box ${selected.has(b.id)?'checked':''}" id="cb-${b.id}"></div>
-          <div class="bill-body">
-            <div class="bill-no">${b.bill_no}</div>
-            <div class="bill-code">${b.store_code||''}</div>
-            <div class="bill-name">${b.stores?.name||'—'}</div>
-            <div class="bill-amt">${fmt(b.amount)}</div>
-            <div class="bill-date">${b.bill_date}</div>
+        <div class="bill-card ${selected.has(b.id)?'selected':''} ${b.status==='added'?'added':''}" id="card-${b.id}">
+          <div class="bill-card-row" onclick="toggleSelect('${b.id}')">
+            <div class="cb-box ${selected.has(b.id)?'checked':''}" id="cb-${b.id}"></div>
+            <div class="bill-body">
+              <div class="bill-no">${b.bill_no}</div>
+              <div class="bill-code">${b.store_code||''}</div>
+              <div class="bill-name">${b.stores?.name||'—'}</div>
+              <div class="bill-amt">${fmt(b.amount)}</div>
+              <div class="bill-date">${b.bill_date}</div>
+            </div>
+            <div class="bill-status">
+              <div class="st-${b.status}">${b.status==='matched'?'✓ Matched':b.status==='added'?'✓ Added':b.status==='notfound'?'⚠ Not Found':'✕ Error'}</div>
+              ${b.is_dummy?'<div class="st-dummy">🗂 Dummy</div>':''}
+            </div>
           </div>
-          <div class="bill-status">
-            <div class="st-${b.status}">${b.status==='matched'?'✓ Matched':b.status==='added'?'✓ Added':b.status==='notfound'?'⚠ Not Found':'✕ Error'}</div>
-            ${b.is_dummy?'<div class="st-dummy">🗂 Dummy</div>':''}
+          <div class="card-actions">
+            <button class="btn-edit" onclick="openEdit('${b.id}')">✏️ Edit</button>
+            <button class="btn-del"  onclick="openDelete('${b.id}','${b.bill_no.replace(/'/g,"\\'")}')">🗑️ Delete</button>
           </div>
         </div>`).join('')}
   `;
@@ -211,6 +286,96 @@ function renderPage() {
 
 function setF(f) { activeFilter = f; selected = new Set(); updateActionBar(); renderPage(); }
 
+// ── Add ───────────────────────────────────────────
+function filterStores(ctx) {
+  const qId  = ctx === 'edit' ? 'e-store-search' : 'a-store-search';
+  const gId  = ctx === 'edit' ? 'e-store-grid'   : 'a-store-grid';
+  const selId= ctx === 'edit' ? editStoreId       : addStoreId;
+  const q = document.getElementById(qId)?.value?.toLowerCase() || '';
+  const r = ctx === 'add' ? (document.getElementById('a-route-filter')?.value || '') : '';
+  const f = stores.filter(s => (!q || s.name.toLowerCase().includes(q) || (s.store_code||'').toLowerCase().includes(q)) && (!r || s.route === r));
+  const g = document.getElementById(gId); if (!g) return;
+  g.innerHTML = f.length ? f.map(s => `
+    <div class="store-pick ${selId===s.id?'selected':''}" onclick="selStore('${ctx}','${s.id}','${s.name.replace(/'/g,"\\'")}')">
+      <div class="store-pick-name">${s.name}</div>
+      <div class="store-pick-sub"># ${s.store_code||'—'} · ${s.route||'—'}</div>
+    </div>`).join('') : '<div class="text-sm text-muted">No stores match</div>';
+}
+
+function selStore(ctx, id, name) {
+  if (ctx === 'edit') { editStoreId = id; document.getElementById('e-store-label').textContent = '✓ ' + name; filterStores('edit'); }
+  else                { addStoreId  = id; document.getElementById('a-store-label').textContent = '✓ ' + name; filterStores('add'); }
+}
+
+async function saveDBill() {
+  const bill_no = document.getElementById('a-billno').value.trim().toUpperCase();
+  const bill_date = document.getElementById('a-date').value;
+  const total_amount = parseFloat(document.getElementById('a-amount').value);
+  if (!bill_no || !bill_date || !addStoreId || !total_amount) { showToast('All fields + store required','warning'); return; }
+  const btn = document.getElementById('add-btn');
+  btnLoading(btn, true, 'Save D Bill');
+  const { error } = await db.from('pre_bills').insert({ bill_no, bill_date, store_id: addStoreId, amount: total_amount, status: 'added', is_dummy: false });
+  btnLoading(btn, false, 'Save D Bill');
+  if (error) { showToast(error.message.includes('unique') ? `${bill_no} already exists!` : error.message, 'error'); return; }
+  showToast(`D Bill ${bill_no} added!`, 'success');
+  closeModal('add-modal');
+  addStoreId = null;
+  ['a-billno','a-amount','a-store-search'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('a-date').value = todayIST();
+  document.getElementById('a-store-label').textContent = '';
+  filterStores('add');
+  await loadDBills();
+}
+
+// ── Edit ──────────────────────────────────────────
+function openEdit(id) {
+  const b = allDBills.find(x => x.id === id); if (!b) return;
+  editBillId  = id;
+  editStoreId = b.store_id;
+  document.getElementById('e-billno').value  = b.bill_no;
+  document.getElementById('e-date').value    = b.bill_date;
+  document.getElementById('e-amount').value  = b.amount;
+  document.getElementById('e-store-search').value = '';
+  document.getElementById('e-store-label').textContent = b.stores?.name ? '✓ ' + b.stores.name : '';
+  filterStores('edit');
+  openModal('edit-modal');
+}
+
+async function saveEdit() {
+  const bill_no    = document.getElementById('e-billno').value.trim().toUpperCase();
+  const bill_date  = document.getElementById('e-date').value;
+  const amount     = parseFloat(document.getElementById('e-amount').value);
+  if (!bill_no || !bill_date || !amount) { showToast('Bill no, date and amount required','warning'); return; }
+  const btn = document.getElementById('edit-btn');
+  btnLoading(btn, true, 'Save Changes');
+  const update = { bill_no, bill_date, amount };
+  if (editStoreId) update.store_id = editStoreId;
+  const { error } = await db.from('pre_bills').update(update).eq('id', editBillId);
+  btnLoading(btn, false, 'Save Changes');
+  if (error) { showToast(error.message, 'error'); return; }
+  showToast('D Bill updated!', 'success');
+  closeModal('edit-modal');
+  await loadDBills();
+}
+
+// ── Delete ────────────────────────────────────────
+function openDelete(id, billNo) {
+  delBillId = id;
+  document.getElementById('del-label').textContent = billNo;
+  openModal('del-modal');
+}
+async function confirmDelete() {
+  const btn = document.getElementById('del-btn');
+  btnLoading(btn, true, 'Delete');
+  const { error } = await db.from('pre_bills').delete().eq('id', delBillId);
+  btnLoading(btn, false, 'Delete');
+  if (error) { showToast('Delete failed', 'error'); return; }
+  showToast('D Bill deleted', 'success');
+  closeModal('del-modal');
+  await loadDBills();
+}
+
+// ── Bulk actions ──────────────────────────────────
 async function moveSelectedToBills() {
   if (!selected.size) return;
   const sel = allDBills.filter(b => selected.has(b.id));
@@ -234,45 +399,6 @@ async function markSelectedAsDummy() {
   if (!selected.size) return;
   await db.from('pre_bills').update({ is_dummy: true }).in('id', [...selected]);
   showToast(`${selected.size} marked as Dummy`, 'success');
-  await loadDBills();
-}
-
-function filterStores() {
-  const q = document.getElementById('a-store-search')?.value?.toLowerCase() || '';
-  const r = document.getElementById('a-route-filter')?.value || '';
-  const f = stores.filter(s => (!q || s.name.toLowerCase().includes(q) || (s.store_code||'').toLowerCase().includes(q)) && (!r || s.route === r));
-  const g = document.getElementById('store-grid'); if (!g) return;
-  g.innerHTML = f.length ? f.map(s => `
-    <div class="store-pick ${selStoreId===s.id?'selected':''}" onclick="selStore('${s.id}','${s.name.replace(/'/g,"\\'")}')">
-      <div class="store-pick-name">${s.name}</div>
-      <div class="store-pick-sub"># ${s.store_code||'—'} · ${s.route||'—'}</div>
-    </div>`).join('') : '<div class="text-sm text-muted">No stores match</div>';
-}
-
-function selStore(id, name) {
-  selStoreId = id; filterStores();
-  document.getElementById('store-label').textContent = '✓ ' + name;
-}
-
-async function saveDBill() {
-  const bill_no = document.getElementById('a-billno').value.trim().toUpperCase();
-  const bill_date = document.getElementById('a-date').value;
-  const total_amount = parseFloat(document.getElementById('a-amount').value);
-  if (!bill_no || !bill_date || !selStoreId || !total_amount) { showToast('All fields + store required','warning'); return; }
-  const btn = document.getElementById('add-btn');
-  btnLoading(btn, true, 'Save D Bill');
-  const { error } = await db.from('pre_bills').insert({ bill_no, bill_date, store_id: selStoreId, amount: total_amount, status: 'added', is_dummy: false });
-  btnLoading(btn, false, 'Save D Bill');
-  if (error) { showToast(error.message.includes('unique') ? `${bill_no} already exists!` : error.message, 'error'); return; }
-  showToast(`D Bill ${bill_no} added!`, 'success');
-  closeModal('add-modal');
-  selStoreId = null;
-  document.getElementById('store-label').textContent = '';
-  document.getElementById('a-billno').value = '';
-  document.getElementById('a-amount').value = '';
-  document.getElementById('a-date').value = todayIST();
-  document.getElementById('a-store-search').value = '';
-  filterStores();
   await loadDBills();
 }
 </script>
