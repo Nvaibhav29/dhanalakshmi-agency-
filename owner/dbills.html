@@ -99,10 +99,21 @@
       <!-- Summary chips -->
       <div id="summary-bar" class="flex-center gap-12 mb-16" style="flex-wrap:wrap"></div>
 
+      <!-- Action bar (shows when rows selected) -->
+      <div id="action-bar" style="display:none;background:var(--accent-soft);border:1.5px solid var(--accent)44;border-radius:var(--radius-md);padding:12px 16px;margin-bottom:14px;display:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+        <span id="sel-count" style="font-weight:700;color:var(--accent)">0 selected</span>
+        <div class="flex-center gap-8">
+          <button class="btn btn-sm btn-primary" onclick="moveSelectedToBills()">📋 Move to Bills</button>
+          <button class="btn btn-sm" style="background:#7c3aed22;color:#7c3aed;border:1px solid #7c3aed44" onclick="markSelectedAsDummy()">🗂 Mark as Dummy</button>
+          <button class="btn btn-sm btn-secondary" onclick="clearSelection()">✕ Clear</button>
+        </div>
+      </div>
+
       <div class="table-wrapper">
         <table>
           <thead>
             <tr>
+              <th style="width:40px"><input type="checkbox" id="select-all" onchange="toggleSelectAll()" style="width:16px;height:16px;cursor:pointer"/></th>
               <th>Bill No</th>
               <th>Store</th>
               <th>Date</th>
@@ -113,7 +124,7 @@
             </tr>
           </thead>
           <tbody id="dbills-body">
-            <tr><td colspan="7" class="table-empty"><span class="empty-icon">⏳</span><p>Loading D Bills...</p></td></tr>
+            <tr><td colspan="8" class="table-empty"><span class="empty-icon">⏳</span><p>Loading D Bills...</p></td></tr>
           </tbody>
         </table>
       </div>
@@ -222,12 +233,12 @@
   function renderDBills(bills) {
     const tbody = document.getElementById('dbills-body');
     if (!bills.length) {
-      tbody.innerHTML = `<tr><td colspan="7" class="table-empty"><span class="empty-icon">📤</span><p>No D Bills yet. Add your first one!</p></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="table-empty"><span class="empty-icon">📤</span><p>No D Bills yet. Add your first one!</p></td></tr>`;
       return;
     }
-    const statusColors = { matched: 'success', notfound: 'warning', added: 'accent', error: 'danger' };
     tbody.innerHTML = bills.map(b => `
-      <tr>
+      <tr id="row-${b.id}">
+        <td><input type="checkbox" class="dbill-cb" data-id="${b.id}" onchange="onCheckChange()" style="width:16px;height:16px;cursor:pointer"/></td>
         <td><span style="font-weight:700;color:var(--accent)">${b.bill_no}</span></td>
         <td style="color:var(--text-primary)">${b.stores?.name || '—'}</td>
         <td class="text-muted">${fmtDate(b.bill_date)}</td>
@@ -322,6 +333,68 @@
     resetDBillModal();
     document.getElementById('dbill-form').reset();
     document.getElementById('db-date').value = todayISO();
+    await loadDBills();
+  }
+  // ── Checkbox helpers ──────────────────────────────────────────────────────
+  function getChecked() {
+    return [...document.querySelectorAll('.dbill-cb:checked')].map(cb => cb.dataset.id);
+  }
+  function onCheckChange() {
+    const checked = getChecked();
+    const bar = document.getElementById('action-bar');
+    bar.style.display = checked.length ? 'flex' : 'none';
+    document.getElementById('sel-count').textContent = `${checked.length} selected`;
+    const all = document.querySelectorAll('.dbill-cb');
+    document.getElementById('select-all').checked = all.length > 0 && checked.length === all.length;
+  }
+  function toggleSelectAll() {
+    const on = document.getElementById('select-all').checked;
+    document.querySelectorAll('.dbill-cb').forEach(cb => cb.checked = on);
+    onCheckChange();
+  }
+  function clearSelection() {
+    document.querySelectorAll('.dbill-cb').forEach(cb => cb.checked = false);
+    document.getElementById('select-all').checked = false;
+    document.getElementById('action-bar').style.display = 'none';
+  }
+
+  // ── Move selected D Bills → Bills table ───────────────────────────────────
+  async function moveSelectedToBills() {
+    const ids = getChecked();
+    if (!ids.length) { showToast('Select at least one bill', 'warning'); return; }
+
+    const selected = allDBills.filter(b => ids.includes(b.id));
+    const { data: existing } = await _supabase.from('bills').select('bill_no');
+    const existingNos = new Set((existing||[]).map(b => b.bill_no));
+
+    let added = 0, skipped = 0, errors = 0;
+    for (const b of selected) {
+      if (existingNos.has(b.bill_no)) { skipped++; continue; }
+      const { error } = await _supabase.from('bills').insert({
+        bill_no: b.bill_no, bill_date: b.bill_date,
+        store_id: b.store_id, total_amount: b.amount,
+      });
+      if (error) { errors++; continue; }
+      await _supabase.from('pre_bills').update({ status: 'added' }).eq('id', b.id);
+      added++;
+    }
+
+    let msg = `${added} bill${added!==1?'s':''} moved to Bills`;
+    if (skipped) msg += ` · ${skipped} already existed`;
+    if (errors)  msg += ` · ${errors} failed`;
+    showToast(msg, added > 0 ? 'success' : 'warning');
+    clearSelection();
+    await loadDBills();
+  }
+
+  // ── Mark selected as Dummy ─────────────────────────────────────────────────
+  async function markSelectedAsDummy() {
+    const ids = getChecked();
+    if (!ids.length) { showToast('Select at least one bill', 'warning'); return; }
+    const { error } = await _supabase.from('pre_bills').update({ is_dummy: true }).in('id', ids);
+    if (error) { showToast('Failed to mark as dummy', 'error'); return; }
+    showToast(`${ids.length} bill${ids.length!==1?'s':''} marked as Dummy`, 'success');
+    clearSelection();
     await loadDBills();
   }
 </script>
