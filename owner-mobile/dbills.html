@@ -193,7 +193,7 @@
 <script src="app.js"></script>
 <script>
 let allDBills = [], stores = [], addStoreId = null, editStoreId = null, editBillId = null, delBillId = null;
-let activeFilter = '';
+let activeTab = 'all'; // 'all' | 'dummy'
 let selected = new Set();
 
 (async () => {
@@ -235,32 +235,36 @@ function updateActionBar() {
 
 // ── Render ────────────────────────────────────────
 function renderPage() {
-  let filtered = allDBills;
-  if (activeFilter === 'dummy') filtered = filtered.filter(b => b.is_dummy);
-  else if (activeFilter)        filtered = filtered.filter(b => !b.is_dummy && b.status === activeFilter);
+  const nonDummy = allDBills.filter(b => !b.is_dummy);
+  const dummies  = allDBills.filter(b => b.is_dummy);
+  const visible  = activeTab === 'dummy' ? dummies : nonDummy;
 
-  const matched  = allDBills.filter(b => b.status === 'matched').length;
-  const notfound = allDBills.filter(b => b.status === 'notfound').length;
-  const added    = allDBills.filter(b => b.status === 'added').length;
-  const dummy    = allDBills.filter(b => b.is_dummy).length;
+  const matched  = nonDummy.filter(b => b.status === 'matched').length;
+  const notfound = nonDummy.filter(b => b.status === 'notfound').length;
+  const added    = nonDummy.filter(b => b.status === 'added').length;
 
   document.getElementById('page').innerHTML = `
-    <div class="summary-bar">
-      <span class="sum-chip" style="background:var(--success-soft);color:var(--success)">${matched} Matched</span>
-      <span class="sum-chip" style="background:var(--warning-soft);color:var(--warning)">${notfound} Not Found</span>
-      <span class="sum-chip" style="background:var(--accent-soft);color:var(--accent)">${added} Added</span>
-      <span class="sum-chip" style="background:var(--purple-soft);color:var(--purple)">🗂 ${dummy} Dummy</span>
+    <!-- Tabs like mobile app -->
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+      <button onclick="setTab('all')" style="flex:1;height:38px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid ${activeTab==='all'?'var(--accent)':'var(--border)'};background:${activeTab==='all'?'var(--accent)':'var(--bg-card)'};color:${activeTab==='all'?'#fff':'var(--text-muted)'}">
+        All (${nonDummy.length})
+      </button>
+      <button onclick="setTab('dummy')" style="flex:1;height:38px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid ${activeTab==='dummy'?'var(--accent)':'var(--border)'};background:${activeTab==='dummy'?'var(--accent)':'var(--bg-card)'};color:${activeTab==='dummy'?'#fff':'var(--text-muted)'}">
+        🗂 Dummy Bills (${dummies.length})
+      </button>
     </div>
-    <div class="chips">
-      <div class="chip ${!activeFilter?'active':''}" onclick="setF('')">All</div>
-      <div class="chip ${activeFilter==='matched'?'active':''}" onclick="setF('matched')">Matched</div>
-      <div class="chip ${activeFilter==='notfound'?'active':''}" onclick="setF('notfound')">Not Found</div>
-      <div class="chip ${activeFilter==='added'?'active':''}" onclick="setF('added')">Added</div>
-      <div class="chip ${activeFilter==='dummy'?'active':''}" onclick="setF('dummy')">Dummy</div>
-    </div>
-    ${filtered.length === 0
-      ? `<div class="empty-state"><span class="empty-icon">📤</span><div class="empty-title">No D Bills</div><div class="empty-sub">Add a D Bill with the + button</div></div>`
-      : filtered.map(b => `
+
+    <!-- Summary chips (info only, not filters) -->
+    ${activeTab === 'all' ? `
+    <div class="summary-bar" style="overflow-x:auto;padding-bottom:4px">
+      <span class="sum-chip" style="background:var(--success-soft);color:var(--success);white-space:nowrap">${matched} Matched</span>
+      <span class="sum-chip" style="background:var(--warning-soft);color:var(--warning);white-space:nowrap">${notfound} Not Found</span>
+      <span class="sum-chip" style="background:var(--accent-soft);color:var(--accent);white-space:nowrap">${added} Added</span>
+    </div>` : ''}
+
+    ${visible.length === 0
+      ? `<div class="empty-state"><span class="empty-icon">${activeTab==='dummy'?'🗂':'📤'}</span><div class="empty-title">${activeTab==='dummy'?'No Dummy Bills':'No D Bills'}</div><div class="empty-sub">${activeTab==='dummy'?'Mark bills as Dummy using the checkbox':'Add a D Bill with the + button'}</div></div>`
+      : visible.map(b => `
         <div class="bill-card ${selected.has(b.id)?'selected':''} ${b.status==='added'?'added':''}" id="card-${b.id}">
           <div class="bill-card-row" onclick="toggleSelect('${b.id}')">
             <div class="cb-box ${selected.has(b.id)?'checked':''}" id="cb-${b.id}"></div>
@@ -284,7 +288,7 @@ function renderPage() {
   `;
 }
 
-function setF(f) { activeFilter = f; selected = new Set(); updateActionBar(); renderPage(); }
+function setTab(t) { activeTab = t; selected = new Set(); updateActionBar(); renderPage(); }
 
 // ── Add ───────────────────────────────────────────
 function filterStores(ctx) {
