@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
+  <meta name="mobile-web-app-capable" content="yes"/>
+  <meta name="theme-color" content="#0b1120"/>
+  <title>Dashboard — CollectPro Owner</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+<!-- Top Bar -->
+<div class="top-bar">
+  <div class="flex-center gap-12">
+    <div class="avatar-sm" id="user-avatar">O</div>
+    <div>
+      <div style="font-size:12px;color:var(--text-muted)">Good <span id="greeting">morning</span>,</div>
+      <div style="font-size:14px;font-weight:700" id="user-name">Owner</div>
+    </div>
+  </div>
+  <button class="top-bar-action" id="logout-btn" title="Sign out">⬠</button>
+</div>
+
+<!-- Page -->
+<div class="page" id="page">
+  <div class="loading-center"><span class="spinner"></span></div>
+</div>
+
+<!-- Bottom Nav -->
+<nav class="bottom-nav">
+  <a href="dashboard.html" class="nav-tab active">
+    <span class="nav-tab-icon">🏠</span>
+    <span class="nav-tab-label">Home</span>
+  </a>
+  <a href="bills.html" class="nav-tab">
+    <span class="nav-tab-icon">📋</span>
+    <span class="nav-tab-label">Bills</span>
+  </a>
+  <a href="dbills.html" class="nav-tab">
+    <span class="nav-tab-icon">📤</span>
+    <span class="nav-tab-label">D Bills</span>
+  </a>
+  <a href="stores.html" class="nav-tab">
+    <span class="nav-tab-icon">🏪</span>
+    <span class="nav-tab-label">Stores</span>
+  </a>
+  <a href="reports.html" class="nav-tab">
+    <span class="nav-tab-icon">📊</span>
+    <span class="nav-tab-label">Reports</span>
+  </a>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+<script>
+(async () => {
+  const profile = await requireOwner();
+  if (!profile) return;
+  setupTopBar(profile);
+
+  // Greeting
+  const h = new Date(Date.now() + 5.5*60*60*1000).getHours();
+  document.getElementById('greeting').textContent = h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
+
+  // Load all data in parallel
+  const [storesRes, billsRes, collectRes] = await Promise.all([
+    db.from('stores').select('id', { count:'exact' }).eq('is_active', true),
+    db.from('bills').select('balance,status,total_amount'),
+    db.from('collections').select('amount_collected,collected_at,stores(name),profiles(name)').order('collected_at', { ascending: false }).limit(8),
+  ]);
+
+  const bills       = billsRes.data || [];
+  const cols        = collectRes.data || [];
+  const today       = todayIST();
+  const outstanding = bills.filter(b => b.status !== 'paid').reduce((s,b) => s + (b.balance||0), 0);
+  const todayTotal  = cols.filter(c => c.collected_at?.startsWith(today)).reduce((s,c) => s + (c.amount_collected||0), 0);
+  const pendingCnt  = bills.filter(b => b.status !== 'paid').length;
+  const paidToday   = cols.filter(c => c.collected_at?.startsWith(today)).length;
+
+  document.getElementById('page').innerHTML = `
+    <!-- Stats -->
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-icon">💰</div>
+        <div class="stat-value" style="color:var(--danger)">${fmt(outstanding)}</div>
+        <div class="stat-label">Total Outstanding</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">✅</div>
+        <div class="stat-value" style="color:var(--success)">${fmt(todayTotal)}</div>
+        <div class="stat-label">Collected Today</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🏪</div>
+        <div class="stat-value" style="color:var(--accent)">${storesRes.count||0}</div>
+        <div class="stat-label">Active Stores</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📋</div>
+        <div class="stat-value" style="color:var(--warning)">${pendingCnt}</div>
+        <div class="stat-label">Pending Bills</div>
+      </div>
+    </div>
+
+    <!-- Today's date -->
+    <div class="flex-between mb-12">
+      <div class="text-sm text-muted">${new Date().toLocaleDateString('en-IN', { weekday:'long', day:'numeric', month:'long', year:'numeric' })}</div>
+      <div class="badge badge-accent">${paidToday} collections today</div>
+    </div>
+
+    <!-- Recent Collections -->
+    <div class="section-hdr">
+      <div class="section-title">Recent Collections</div>
+      <a href="reports.html" class="section-link">See all →</a>
+    </div>
+    ${cols.length === 0
+      ? `<div class="card"><div class="empty-state"><span class="empty-icon">📭</span><div class="empty-title">No collections yet</div></div></div>`
+      : cols.map(c => `
+        <div class="item-card">
+          <div class="item-icon" style="background:var(--success-soft)">💵</div>
+          <div class="item-body">
+            <div class="item-title">${c.stores?.name || '—'}</div>
+            <div class="item-sub">${c.profiles?.name || '—'} · ${fmtDateTime(c.collected_at)}</div>
+          </div>
+          <div class="item-right">
+            <div class="item-amount success">+${fmt(c.amount_collected)}</div>
+          </div>
+        </div>`).join('')}
+  `;
+
+  // Realtime — refresh on new collection
+  db.channel('owner-dash')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'collections' }, () => {
+      showToast('New collection recorded!', 'success');
+      setTimeout(() => location.reload(), 1500);
+    }).subscribe();
+})();
+</script>
+</body>
+</html>

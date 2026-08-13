@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
+  <meta name="mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="theme-color" content="#0b1120"/>
+  <title>Owner Login — CollectPro</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+<div class="login-bg"></div>
+<div class="page-login">
+  <div class="login-card">
+    <div class="login-logo">
+      <div class="login-logo-icon">🏪</div>
+      <div class="login-logo-text">
+        <div class="app-name">CollectPro</div>
+        <div class="app-sub">Owner Dashboard</div>
+      </div>
+    </div>
+    <h1 class="login-title">Welcome back 👋</h1>
+    <p class="login-sub">Sign in to manage your business</p>
+
+    <div class="error-box" id="err"></div>
+
+    <div class="form-group">
+      <label class="form-label">Email</label>
+      <input id="email" type="email" class="form-control" placeholder="owner@example.com" autocomplete="email"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Password</label>
+      <input id="pass" type="password" class="form-control" placeholder="••••••••" autocomplete="current-password"/>
+    </div>
+    <button class="btn btn-primary btn-lg" id="login-btn" onclick="doLogin()">Sign In</button>
+
+    <p class="text-xs text-muted" style="text-align:center;margin-top:20px">Owner access only · CollectPro v2.0</p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+<script>
+  // Redirect if already logged in
+  (async () => {
+    const s = await getSession();
+    if (s) {
+      const p = await getProfile();
+      if (p?.role === 'owner') location.href = 'dashboard.html';
+    }
+  })();
+
+  async function doLogin() {
+    const email = document.getElementById('email').value.trim();
+    const pass  = document.getElementById('pass').value;
+    const err   = document.getElementById('err');
+    const btn   = document.getElementById('login-btn');
+    err.style.display = 'none';
+    btnLoading(btn, true, 'Sign In');
+
+    const { data, error } = await db.auth.signInWithPassword({ email, password: pass });
+    if (error) {
+      err.textContent = error.message === 'Invalid login credentials' ? 'Wrong email or password.' : error.message;
+      err.style.display = 'block';
+      btnLoading(btn, false, 'Sign In');
+      return;
+    }
+
+    const { data: profile } = await db.from('profiles').select('role').eq('id', data.user.id).single();
+    if (!profile || profile.role !== 'owner') {
+      err.textContent = 'Access denied. This app is for owners only.';
+      err.style.display = 'block';
+      await db.auth.signOut();
+      btnLoading(btn, false, 'Sign In');
+      return;
+    }
+
+    location.href = 'dashboard.html';
+  }
+
+  document.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+</script>
+</body>
+</html>

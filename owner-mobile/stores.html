@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
+  <meta name="theme-color" content="#0b1120"/>
+  <title>Stores — CollectPro Owner</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="top-bar-title">Stores</div>
+  <button class="top-bar-action" id="logout-btn">⬠</button>
+</div>
+
+<div class="page" id="page">
+  <div class="loading-center"><span class="spinner"></span></div>
+</div>
+
+<button class="fab" onclick="openModal('add-modal')">＋</button>
+
+<nav class="bottom-nav">
+  <a href="dashboard.html" class="nav-tab"><span class="nav-tab-icon">🏠</span><span class="nav-tab-label">Home</span></a>
+  <a href="bills.html" class="nav-tab"><span class="nav-tab-icon">📋</span><span class="nav-tab-label">Bills</span></a>
+  <a href="dbills.html" class="nav-tab"><span class="nav-tab-icon">📤</span><span class="nav-tab-label">D Bills</span></a>
+  <a href="stores.html" class="nav-tab active"><span class="nav-tab-icon">🏪</span><span class="nav-tab-label">Stores</span></a>
+  <a href="reports.html" class="nav-tab"><span class="nav-tab-icon">📊</span><span class="nav-tab-label">Reports</span></a>
+</nav>
+
+<!-- Add Store Modal -->
+<div class="modal-overlay" id="add-modal" onclick="if(event.target===this)closeModal('add-modal')">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <span class="modal-title">Add New Store</span>
+      <button class="modal-close" onclick="closeModal('add-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Store Name *</label>
+        <input id="s-name" class="form-control" placeholder="e.g. Sri Ganesh Stores"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Store ID *</label>
+        <input id="s-code" class="form-control" placeholder="e.g. S001"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Route *</label>
+        <input id="s-route" class="form-control" placeholder="e.g. Madiwala Route"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Store Type *</label>
+        <select id="s-type" class="form-control">
+          <option value="">Select type...</option>
+          <option value="KS">KS — Kirana Store</option>
+          <option value="GS">GS — General Store</option>
+          <option value="MS">MS — Medical Store</option>
+          <option value="SM">SM — Supermarket</option>
+          <option value="WS">WS — Wholesale Store</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Phone</label>
+        <input id="s-phone" type="tel" class="form-control" placeholder="9876543210"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">GST No</label>
+        <input id="s-gst" class="form-control" placeholder="29XXXXX1234Z1ZX"/>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-md" onclick="closeModal('add-modal')">Cancel</button>
+      <button class="btn btn-primary btn-md" id="add-btn" onclick="saveStore()">Save Store</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Store Confirm -->
+<div class="modal-overlay center" id="del-modal" onclick="if(event.target===this)closeModal('del-modal')">
+  <div class="modal-sheet center-modal">
+    <div class="modal-header"><span class="modal-title">🗑️ Delete Store</span><button class="modal-close" onclick="closeModal('del-modal')">✕</button></div>
+    <div class="modal-body">
+      <p class="text-sm text-muted">Delete store <strong id="del-label" style="color:var(--danger)"></strong>?</p>
+      <p class="text-xs text-muted mt-8">⚠️ This permanently deletes all bills and payment history for this store. Cannot be undone.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-md" onclick="closeModal('del-modal')">Cancel</button>
+      <button class="btn btn-danger btn-md" id="del-btn" onclick="confirmDelete()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+<script>
+let allStores = [], routeFilter = '', delStoreId = null;
+const typeColors = { KS:'var(--accent)', GS:'var(--success)', MS:'var(--warning)', SM:'var(--purple)', WS:'var(--text-muted)' };
+
+(async () => {
+  const p = await requireOwner(); if (!p) return;
+  setupTopBar(p);
+  await loadStores();
+})();
+
+async function loadStores() {
+  const { data } = await db.from('stores').select('*').order('route,name');
+  allStores = data || [];
+  renderPage();
+}
+
+function renderPage() {
+  const filtered = routeFilter ? allStores.filter(s => s.route === routeFilter) : allStores;
+  const routes   = [...new Set(allStores.map(s => s.route).filter(Boolean))].sort();
+
+  document.getElementById('page').innerHTML = `
+    <div class="search-bar">
+      <span class="search-icon">🔍</span>
+      <input placeholder="Search stores..." oninput="searchStores(this.value)" id="q"/>
+    </div>
+    <div class="chips">
+      <div class="chip ${!routeFilter?'active':''}" onclick="setRoute('')">All</div>
+      ${routes.map(r => `<div class="chip ${routeFilter===r?'active':''}" onclick="setRoute('${r}')">${r}</div>`).join('')}
+    </div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">${filtered.length} stores</div>
+    ${filtered.length === 0
+      ? `<div class="empty-state"><span class="empty-icon">🏢</span><div class="empty-title">No stores</div><div class="empty-sub">Add your first store with the + button</div></div>`
+      : filtered.map(s => `
+        <div class="item-card" style="${s.is_active===false?'opacity:0.5':''}">
+          <div class="item-icon" style="background:var(--accent-soft);font-size:22px">🏪</div>
+          <div class="item-body">
+            <div class="item-title">${s.name}</div>
+            <div class="item-sub"># ${s.store_code||'—'} · ${s.route||'—'}</div>
+            <div class="mt-4">
+              ${s.store_type ? `<span class="badge badge-accent" style="color:${typeColors[s.store_type]||'var(--accent)'}">${s.store_type}</span>` : ''}
+              ${s.is_active===false ? '<span class="badge badge-danger">Inactive</span>' : ''}
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+            ${s.phone ? `<div class="text-xs text-muted">📞 ${s.phone}</div>` : ''}
+            <button class="btn btn-sm btn-danger" onclick="openDelete('${s.id}','${s.name.replace(/'/g,"\\'")}')">🗑️</button>
+          </div>
+        </div>`).join('')}
+  `;
+}
+
+function setRoute(r) { routeFilter = r; renderPage(); }
+function searchStores(q) {
+  const f = q.toLowerCase();
+  document.querySelectorAll('.item-card').forEach((el, i) => {
+    const s = (routeFilter ? allStores.filter(x => x.route === routeFilter) : allStores)[i];
+    if (!s) return;
+    el.style.display = (!f || s.name.toLowerCase().includes(f) || (s.store_code||'').toLowerCase().includes(f)) ? '' : 'none';
+  });
+}
+
+async function saveStore() {
+  const name  = document.getElementById('s-name').value.trim();
+  const store_code = document.getElementById('s-code').value.trim();
+  const route = document.getElementById('s-route').value.trim();
+  const store_type = document.getElementById('s-type').value;
+  const phone = document.getElementById('s-phone').value.trim();
+  const gst_no = document.getElementById('s-gst').value.trim();
+  if (!name || !store_code || !route || !store_type) { showToast('Name, ID, Route and Type required','warning'); return; }
+  const btn = document.getElementById('add-btn');
+  btnLoading(btn, true, 'Save Store');
+  const { error } = await db.from('stores').insert({ name, store_code, route, store_type, phone, gst_no });
+  btnLoading(btn, false, 'Save Store');
+  if (error) { showToast(error.message.includes('unique') ? `Store ID "${store_code}" exists!` : error.message, 'error'); return; }
+  showToast(`Store "${name}" added!`, 'success');
+  closeModal('add-modal');
+  ['s-name','s-code','s-route','s-phone','s-gst'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('s-type').value = '';
+  await loadStores();
+}
+
+function openDelete(id, name) { delStoreId = id; document.getElementById('del-label').textContent = name; openModal('del-modal'); }
+async function confirmDelete() {
+  const btn = document.getElementById('del-btn');
+  btnLoading(btn, true, 'Delete');
+  const { data: bills } = await db.from('bills').select('id').eq('store_id', delStoreId);
+  const ids = (bills||[]).map(b => b.id);
+  if (ids.length) {
+    await db.from('collections').delete().in('bill_id', ids);
+    await db.from('bills').delete().eq('store_id', delStoreId);
+  }
+  const { error } = await db.from('stores').delete().eq('id', delStoreId);
+  btnLoading(btn, false, 'Delete');
+  if (error) { showToast('Delete failed','error'); return; }
+  showToast('Store deleted','success');
+  closeModal('del-modal');
+  delStoreId = null;
+  await loadStores();
+}
+</script>
+</body>
+</html>

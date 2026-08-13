@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
+  <meta name="theme-color" content="#0b1120"/>
+  <title>Reports — CollectPro Owner</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="top-bar-title">Reports</div>
+  <button class="top-bar-action" id="logout-btn">⬠</button>
+</div>
+
+<div class="page">
+
+  <!-- Tab toggle -->
+  <div style="display:flex;background:var(--bg-card);border-radius:var(--radius);padding:4px;margin-bottom:14px;border:1px solid var(--border)">
+    <button id="tab-daily" class="btn" style="flex:1;height:38px;font-size:13px;background:var(--accent);color:#fff;border-radius:12px" onclick="switchTab('daily')">Daily</button>
+    <button id="tab-bills" class="btn btn-secondary" style="flex:1;height:38px;font-size:13px" onclick="switchTab('bills')">Paid Bills</button>
+  </div>
+
+  <!-- Daily Collections Tab -->
+  <div id="tab-daily-content">
+    <!-- Date Navigator -->
+    <div class="date-nav">
+      <button class="date-nav-btn" onclick="shiftDate(-1)">‹</button>
+      <div>
+        <div class="date-nav-text" id="date-display">Today</div>
+        <div class="text-xs text-muted" style="text-align:center" id="date-sub"></div>
+      </div>
+      <button class="date-nav-btn" onclick="shiftDate(1)">›</button>
+    </div>
+
+    <!-- Total card -->
+    <div class="total-card" id="total-card" style="display:none">
+      <div>
+        <div class="total-label">Total Collected</div>
+        <div class="text-xs text-muted mt-4" id="coll-count"></div>
+      </div>
+      <div class="total-val" id="total-val">₹0</div>
+    </div>
+
+    <!-- Collections list -->
+    <div id="daily-list">
+      <div class="loading-center"><span class="spinner"></span></div>
+    </div>
+  </div>
+
+  <!-- Paid Bills Tab -->
+  <div id="tab-bills-content" style="display:none">
+    <div class="search-bar">
+      <span class="search-icon">🔍</span>
+      <input id="pb-search" placeholder="Search bill or store..." oninput="filterPaidBills()"/>
+    </div>
+    <div id="paid-bills-list">
+      <div class="loading-center"><span class="spinner"></span></div>
+    </div>
+  </div>
+</div>
+
+<nav class="bottom-nav">
+  <a href="dashboard.html" class="nav-tab"><span class="nav-tab-icon">🏠</span><span class="nav-tab-label">Home</span></a>
+  <a href="bills.html" class="nav-tab"><span class="nav-tab-icon">📋</span><span class="nav-tab-label">Bills</span></a>
+  <a href="dbills.html" class="nav-tab"><span class="nav-tab-icon">📤</span><span class="nav-tab-label">D Bills</span></a>
+  <a href="stores.html" class="nav-tab"><span class="nav-tab-icon">🏪</span><span class="nav-tab-label">Stores</span></a>
+  <a href="reports.html" class="nav-tab active"><span class="nav-tab-icon">📊</span><span class="nav-tab-label">Reports</span></a>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+<script>
+let currentDate = todayIST();
+let allPaidBills = [];
+let currentTab = 'daily';
+
+(async () => {
+  const p = await requireOwner(); if (!p) return;
+  setupTopBar(p);
+  await loadDaily();
+})();
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.getElementById('tab-daily-content').style.display  = tab === 'daily'  ? '' : 'none';
+  document.getElementById('tab-bills-content').style.display  = tab === 'bills'  ? '' : 'none';
+  document.getElementById('tab-daily').style.background = tab === 'daily' ? 'var(--accent)' : '';
+  document.getElementById('tab-daily').style.color      = tab === 'daily' ? '#fff'           : '';
+  document.getElementById('tab-daily').className        = `btn ${tab==='daily'?'':'btn-secondary'}`;
+  document.getElementById('tab-bills').style.background = tab === 'bills' ? 'var(--accent)' : '';
+  document.getElementById('tab-bills').style.color      = tab === 'bills' ? '#fff'           : '';
+  document.getElementById('tab-bills').className        = `btn ${tab==='bills'?'':'btn-secondary'}`;
+  if (tab === 'bills' && allPaidBills.length === 0) loadPaidBills();
+}
+
+function shiftDate(delta) {
+  const d = new Date(currentDate + 'T00:00:00');
+  d.setDate(d.getDate() + delta);
+  currentDate = d.toISOString().split('T')[0];
+  loadDaily();
+}
+
+async function loadDaily() {
+  document.getElementById('daily-list').innerHTML = '<div class="loading-center"><span class="spinner"></span></div>';
+  document.getElementById('total-card').style.display = 'none';
+
+  // Display date
+  const d = new Date(currentDate + 'T00:00:00');
+  const isToday = currentDate === todayIST();
+  document.getElementById('date-display').textContent = isToday ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'long' });
+  document.getElementById('date-sub').textContent = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+
+  const { data } = await db.from('collections')
+    .select('amount_collected,collected_at,notes,stores(name),profiles(name),bills(bill_no)')
+    .gte('collected_at', currentDate + 'T00:00:00')
+    .lt('collected_at', new Date(new Date(currentDate).getTime() + 86400000).toISOString().split('T')[0] + 'T00:00:00')
+    .order('collected_at', { ascending: false });
+
+  const cols = data || [];
+  const total = cols.reduce((s, c) => s + (c.amount_collected||0), 0);
+
+  if (cols.length > 0) {
+    document.getElementById('total-card').style.display = 'flex';
+    document.getElementById('total-val').textContent = fmt(total);
+    document.getElementById('coll-count').textContent = `${cols.length} collection${cols.length>1?'s':''}`;
+  }
+
+  document.getElementById('daily-list').innerHTML = cols.length === 0
+    ? `<div class="empty-state"><span class="empty-icon">📭</span><div class="empty-title">No collections</div><div class="empty-sub">on ${fmtDate(currentDate)}</div></div>`
+    : cols.map(c => `
+      <div class="item-card">
+        <div class="item-icon" style="background:var(--success-soft)">💵</div>
+        <div class="item-body">
+          <div class="item-title">${c.stores?.name||'—'}</div>
+          <div class="item-sub">Bill: ${c.bills?.bill_no||'—'} · ${c.profiles?.name||'—'}</div>
+          <div class="item-sub">${fmtTime(c.collected_at)}</div>
+          ${c.notes ? `<div class="text-xs text-muted mt-4">💬 ${c.notes}</div>` : ''}
+        </div>
+        <div class="item-right">
+          <div class="item-amount success">+${fmt(c.amount_collected)}</div>
+        </div>
+      </div>`).join('');
+}
+
+async function loadPaidBills() {
+  document.getElementById('paid-bills-list').innerHTML = '<div class="loading-center"><span class="spinner"></span></div>';
+  const { data } = await db.from('bills').select('*,stores(name),collections(amount_collected,collected_at)').eq('status','paid').order('updated_at', { ascending: false });
+  allPaidBills = data || [];
+  renderPaidBills(allPaidBills);
+}
+
+function filterPaidBills() {
+  const q = document.getElementById('pb-search').value.toLowerCase();
+  renderPaidBills(q ? allPaidBills.filter(b => b.bill_no.toLowerCase().includes(q) || b.stores?.name?.toLowerCase().includes(q)) : allPaidBills);
+}
+
+function renderPaidBills(bills) {
+  document.getElementById('paid-bills-list').innerHTML = bills.length === 0
+    ? `<div class="empty-state"><span class="empty-icon">🎉</span><div class="empty-title">No paid bills yet</div></div>`
+    : bills.map(b => `
+      <div class="item-card">
+        <div class="item-icon" style="background:var(--success-soft)">✅</div>
+        <div class="item-body">
+          <div class="item-title">${b.bill_no}</div>
+          <div class="item-sub">${b.stores?.name||'—'} · ${fmtDate(b.bill_date)}</div>
+          <div class="mt-4"><span class="badge badge-success">✓ Paid</span></div>
+        </div>
+        <div class="item-right">
+          <div class="item-amount success">${fmt(b.total_amount)}</div>
+          <div class="text-xs text-muted mt-4">${b.collections?.length||0} payments</div>
+        </div>
+      </div>`).join('');
+}
+</script>
+</body>
+</html>

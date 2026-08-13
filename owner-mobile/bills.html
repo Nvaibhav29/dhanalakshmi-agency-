@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
+  <meta name="theme-color" content="#0b1120"/>
+  <title>Bills — CollectPro Owner</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="top-bar-title">Bills</div>
+  <button class="top-bar-action" id="logout-btn">⬠</button>
+</div>
+
+<div class="page" id="page">
+  <div class="loading-center"><span class="spinner"></span></div>
+</div>
+
+<!-- FAB -->
+<button class="fab" onclick="openModal('add-modal')">＋</button>
+
+<nav class="bottom-nav">
+  <a href="dashboard.html" class="nav-tab"><span class="nav-tab-icon">🏠</span><span class="nav-tab-label">Home</span></a>
+  <a href="bills.html" class="nav-tab active"><span class="nav-tab-icon">📋</span><span class="nav-tab-label">Bills</span></a>
+  <a href="dbills.html" class="nav-tab"><span class="nav-tab-icon">📤</span><span class="nav-tab-label">D Bills</span></a>
+  <a href="stores.html" class="nav-tab"><span class="nav-tab-icon">🏪</span><span class="nav-tab-label">Stores</span></a>
+  <a href="reports.html" class="nav-tab"><span class="nav-tab-icon">📊</span><span class="nav-tab-label">Reports</span></a>
+</nav>
+
+<!-- Add Bill Modal -->
+<div class="modal-overlay" id="add-modal" onclick="if(event.target===this)closeModal('add-modal')">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <span class="modal-title">Add New Bill</span>
+      <button class="modal-close" onclick="closeModal('add-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Bill Number *</label>
+        <input id="a-billno" class="form-control" placeholder="e.g. W08A500804"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Bill Date *</label>
+        <input id="a-date" type="date" class="form-control"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Store *</label>
+        <div class="search-bar" style="margin-bottom:8px">
+          <span class="search-icon">🔍</span>
+          <input id="a-store-search" placeholder="Search store..." oninput="filterAddStores()"/>
+        </div>
+        <select id="a-route-filter" class="form-control mb-8" onchange="filterAddStores()">
+          <option value="">All Routes</option>
+        </select>
+        <div class="store-grid" id="add-store-grid"></div>
+        <div id="add-store-label" class="text-sm text-accent mt-8 font-bold"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Total Amount *</label>
+        <div class="input-with-prefix">
+          <span class="input-prefix">₹</span>
+          <input id="a-amount" type="number" min="1" step="0.01" placeholder="0"/>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-md" onclick="closeModal('add-modal')">Cancel</button>
+      <button class="btn btn-primary btn-md" id="add-btn" onclick="saveBill()">Save Bill</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Bill Modal -->
+<div class="modal-overlay" id="edit-modal" onclick="if(event.target===this)closeModal('edit-modal')">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <span class="modal-title">✏️ Edit Bill</span>
+      <button class="modal-close" onclick="closeModal('edit-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Bill Number *</label>
+        <input id="e-billno" class="form-control"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Bill Date *</label>
+        <input id="e-date" type="date" class="form-control"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Total Amount *</label>
+        <div class="input-with-prefix">
+          <span class="input-prefix">₹</span>
+          <input id="e-amount" type="number" min="0.01" step="0.01"/>
+        </div>
+        <p class="text-xs text-muted mt-4">⚠️ Balance will be recalculated automatically</p>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-md" onclick="closeModal('edit-modal')">Cancel</button>
+      <button class="btn btn-primary btn-md" id="edit-btn" onclick="saveEdit()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirm Modal -->
+<div class="modal-overlay center" id="del-modal" onclick="if(event.target===this)closeModal('del-modal')">
+  <div class="modal-sheet center-modal">
+    <div class="modal-header"><span class="modal-title">🗑️ Delete Bill</span><button class="modal-close" onclick="closeModal('del-modal')">✕</button></div>
+    <div class="modal-body">
+      <p class="text-sm text-muted">Delete bill <strong id="del-label" style="color:var(--danger)"></strong>?</p>
+      <p class="text-xs text-muted mt-8">⚠️ This also deletes all payment collections for this bill. Cannot be undone.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-md" onclick="closeModal('del-modal')">Cancel</button>
+      <button class="btn btn-danger btn-md" id="del-btn" onclick="confirmDelete()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- History Modal -->
+<div class="modal-overlay" id="hist-modal" onclick="if(event.target===this)closeModal('hist-modal')">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-header"><span class="modal-title" id="hist-title">Payment History</span><button class="modal-close" onclick="closeModal('hist-modal')">✕</button></div>
+    <div class="modal-body" id="hist-body"><div class="loading-center"><span class="spinner"></span></div></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+<script>
+let allBills = [], stores = [], addStoreId = null, editBillId = null, delBillId = null;
+let statusFilter = '', storeFilter = '';
+
+(async () => {
+  const p = await requireOwner(); if (!p) return;
+  setupTopBar(p);
+  document.getElementById('a-date').value = todayIST();
+  await Promise.all([loadStores(), loadBills()]);
+})();
+
+async function loadStores() {
+  const { data } = await db.from('stores').select('id,name,store_code,route').eq('is_active', true).order('route,name');
+  stores = data || [];
+  const routes = [...new Set(stores.map(s => s.route).filter(Boolean))].sort();
+  const rs = document.getElementById('a-route-filter');
+  rs.innerHTML = '<option value="">All Routes</option>' + routes.map(r => `<option>${r}</option>`).join('');
+  filterAddStores();
+}
+
+async function loadBills() {
+  const { data } = await db.from('bills').select('*,stores(name)').order('created_at', { ascending: false });
+  allBills = data || [];
+  renderPage();
+}
+
+function renderPage() {
+  let filtered = allBills;
+  if (statusFilter) filtered = filtered.filter(b => b.status === statusFilter);
+  if (storeFilter)  filtered = filtered.filter(b => b.store_id === storeFilter);
+
+  const total = allBills.reduce((s,b) => s + (b.status !== 'paid' ? (b.balance||0) : 0), 0);
+  const paid  = allBills.filter(b => b.status === 'paid').length;
+
+  document.getElementById('page').innerHTML = `
+    <div class="summary-bar">
+      <span class="sum-chip" style="background:var(--danger-soft);color:var(--danger)">${fmt(total)} outstanding</span>
+      <span class="sum-chip" style="background:var(--success-soft);color:var(--success)">${paid} cleared</span>
+      <span class="sum-chip" style="background:var(--warning-soft);color:var(--warning)">${allBills.filter(b=>b.status==='pending').length} pending</span>
+      <span class="sum-chip" style="background:var(--accent-soft);color:var(--accent)">${allBills.filter(b=>b.status==='partial').length} partial</span>
+    </div>
+    <div class="chips" id="chips">
+      <div class="chip ${!statusFilter?'active':''}" onclick="setFilter('')">All</div>
+      <div class="chip ${statusFilter==='pending'?'active':''}" onclick="setFilter('pending')">Pending</div>
+      <div class="chip ${statusFilter==='partial'?'active':''}" onclick="setFilter('partial')">Partial</div>
+      <div class="chip ${statusFilter==='paid'?'active':''}" onclick="setFilter('paid')">Paid</div>
+    </div>
+    ${filtered.length === 0
+      ? `<div class="empty-state"><span class="empty-icon">📄</span><div class="empty-title">No bills</div><div class="empty-sub">Add your first bill with the + button</div></div>`
+      : filtered.map(b => `
+        <div class="card card-sm">
+          <div class="flex-between mb-8">
+            <div>
+              <span style="font-size:15px;font-weight:800;color:var(--accent)">${b.bill_no}</span>
+              <span style="margin-left:8px">${statusBadge(b.status)}</span>
+            </div>
+            <div class="flex-center gap-8">
+              <button class="btn btn-sm" style="background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent)30" onclick="openEdit('${b.id}')">✏️</button>
+              <button class="btn btn-sm btn-danger" onclick="openDelete('${b.id}','${b.bill_no}')">🗑️</button>
+            </div>
+          </div>
+          <div class="flex-between">
+            <div>
+              <div style="font-size:13px;font-weight:600;color:var(--text)">${b.stores?.name||'—'}</div>
+              <div class="text-xs text-muted mt-4">${fmtDate(b.bill_date)}</div>
+            </div>
+            <div style="text-align:right">
+              <div style="font-size:13px;font-weight:700;color:var(--warning)">Bal: ${fmt(b.balance)}</div>
+              <div class="text-xs text-muted mt-4">Total: ${fmt(b.total_amount)}</div>
+            </div>
+          </div>
+          <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center">
+            <div style="flex:1;background:var(--bg-card2);border-radius:4px;height:4px;overflow:hidden">
+              <div style="height:100%;width:${b.total_amount>0?Math.min(100,((b.paid_amount||0)/b.total_amount)*100):0}%;background:var(--success);border-radius:4px;transition:width 0.5s"></div>
+            </div>
+            <div class="text-xs text-muted">Paid ${fmt(b.paid_amount||0)}</div>
+            <button class="btn btn-sm btn-secondary" onclick="showHistory('${b.id}','${b.bill_no}')">History</button>
+          </div>
+        </div>`).join('')}
+  `;
+}
+
+function setFilter(f) { statusFilter = f; renderPage(); }
+
+function filterAddStores() {
+  const q = document.getElementById('a-store-search')?.value?.toLowerCase() || '';
+  const r = document.getElementById('a-route-filter')?.value || '';
+  const f = stores.filter(s => (!q || s.name.toLowerCase().includes(q) || (s.store_code||'').toLowerCase().includes(q)) && (!r || s.route === r));
+  const g = document.getElementById('add-store-grid');
+  if (!g) return;
+  g.innerHTML = f.length ? f.map(s => `
+    <div class="store-pick ${addStoreId===s.id?'selected':''}" onclick="selStore('${s.id}','${s.name.replace(/'/g,"\\'")}')">
+      <div class="store-pick-name">${s.name}</div>
+      <div class="store-pick-sub"># ${s.store_code||'—'} · ${s.route||'—'}</div>
+    </div>`).join('') : '<div class="text-sm text-muted">No stores match</div>';
+}
+
+function selStore(id, name) {
+  addStoreId = id; filterAddStores();
+  document.getElementById('add-store-label').textContent = '✓ ' + name;
+}
+
+async function saveBill() {
+  const bill_no = document.getElementById('a-billno').value.trim().toUpperCase();
+  const bill_date = document.getElementById('a-date').value;
+  const total_amount = parseFloat(document.getElementById('a-amount').value);
+  if (!bill_no || !bill_date || !addStoreId || !total_amount) { showToast('All fields + store required','warning'); return; }
+  const btn = document.getElementById('add-btn');
+  btnLoading(btn, true, 'Save Bill');
+  const { error } = await db.from('bills').insert({ bill_no, bill_date, store_id: addStoreId, total_amount });
+  btnLoading(btn, false, 'Save Bill');
+  if (error) { showToast(error.message.includes('unique') ? `${bill_no} already exists!` : error.message, 'error'); return; }
+  showToast(`Bill ${bill_no} added!`, 'success');
+  closeModal('add-modal');
+  addStoreId = null;
+  document.getElementById('a-store-label')?.remove();
+  document.getElementById('add-store-label').textContent = '';
+  document.getElementById('a-billno').value = '';
+  document.getElementById('a-amount').value = '';
+  document.getElementById('a-date').value = todayIST();
+  document.getElementById('a-store-search').value = '';
+  filterAddStores();
+  await loadBills();
+}
+
+function openEdit(id) {
+  const b = allBills.find(x => x.id === id); if (!b) return;
+  editBillId = id;
+  document.getElementById('e-billno').value = b.bill_no;
+  document.getElementById('e-date').value   = b.bill_date;
+  document.getElementById('e-amount').value = b.total_amount;
+  openModal('edit-modal');
+}
+async function saveEdit() {
+  const bill_no = document.getElementById('e-billno').value.trim();
+  const bill_date = document.getElementById('e-date').value;
+  const total_amount = parseFloat(document.getElementById('e-amount').value);
+  if (!bill_no || !bill_date || !total_amount) { showToast('All fields required','warning'); return; }
+  const btn = document.getElementById('edit-btn');
+  btnLoading(btn, true, 'Save');
+  const bill = allBills.find(b => b.id === editBillId);
+  const paid = bill?.paid_amount || 0;
+  const balance = Math.max(total_amount - paid, 0);
+  const status  = balance === 0 ? 'paid' : paid > 0 ? 'partial' : 'pending';
+  const { error } = await db.from('bills').update({ bill_no, bill_date, total_amount, balance, status }).eq('id', editBillId);
+  btnLoading(btn, false, 'Save');
+  if (error) { showToast('Update failed: ' + error.message, 'error'); return; }
+  showToast('Bill updated!', 'success');
+  closeModal('edit-modal');
+  editBillId = null;
+  await loadBills();
+}
+
+function openDelete(id, no) { delBillId = id; document.getElementById('del-label').textContent = no; openModal('del-modal'); }
+async function confirmDelete() {
+  const btn = document.getElementById('del-btn');
+  btnLoading(btn, true, 'Delete');
+  await db.from('collections').delete().eq('bill_id', delBillId);
+  const { error } = await db.from('bills').delete().eq('id', delBillId);
+  btnLoading(btn, false, 'Delete');
+  if (error) { showToast('Delete failed', 'error'); return; }
+  showToast('Bill deleted', 'success');
+  closeModal('del-modal');
+  delBillId = null;
+  await loadBills();
+}
+
+async function showHistory(billId, billNo) {
+  document.getElementById('hist-title').textContent = `History — ${billNo}`;
+  document.getElementById('hist-body').innerHTML = '<div class="loading-center"><span class="spinner"></span></div>';
+  openModal('hist-modal');
+  const [br, cr] = await Promise.all([
+    db.from('bills').select('total_amount,paid_amount,balance,status').eq('id', billId).single(),
+    db.from('collections').select('amount_collected,collected_at,profiles(name)').eq('bill_id', billId).order('collected_at'),
+  ]);
+  const b = br.data; const cols = cr.data || [];
+  let html = `
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:16px">
+      <div class="stat-card" style="padding:10px"><div style="font-size:11px;color:var(--text-muted)">Total</div><div style="font-weight:800">${fmt(b?.total_amount)}</div></div>
+      <div class="stat-card" style="padding:10px"><div style="font-size:11px;color:var(--success)">Paid</div><div style="font-weight:800;color:var(--success)">${fmt(b?.paid_amount)}</div></div>
+      <div class="stat-card" style="padding:10px"><div style="font-size:11px;color:var(--warning)">Balance</div><div style="font-weight:800;color:var(--warning)">${fmt(b?.balance)}</div></div>
+    </div>`;
+  if (!cols.length) {
+    html += '<div class="empty-state"><span class="empty-icon">📭</span><div class="empty-title">No payments yet</div></div>';
+  } else {
+    let running = 0;
+    html += cols.map(c => { running += c.amount_collected; return `
+      <div class="timeline-item">
+        <div class="timeline-date">${fmtDateTime(c.collected_at)} · ${c.profiles?.name||'—'}</div>
+        <div class="flex-between mt-4">
+          <div class="timeline-amount">+${fmt(c.amount_collected)}</div>
+          <div class="text-xs text-muted">Bal: ${fmt((b?.total_amount||0)-running)}</div>
+        </div>
+      </div>`; }).join('');
+  }
+  document.getElementById('hist-body').innerHTML = html;
+}
+</script>
+</body>
+</html>
