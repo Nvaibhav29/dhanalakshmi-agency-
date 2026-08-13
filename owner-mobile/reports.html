@@ -96,9 +96,11 @@ function switchTab(tab) {
 }
 
 function shiftDate(delta) {
-  const d = new Date(currentDate + 'T00:00:00');
-  d.setDate(d.getDate() + delta);
-  currentDate = d.toISOString().split('T')[0];
+  const [y, m, d] = currentDate.split('-').map(Number);
+  const date = new Date(y, m - 1, d + delta);
+  currentDate = date.getFullYear() + '-' +
+    String(date.getMonth() + 1).padStart(2, '0') + '-' +
+    String(date.getDate()).padStart(2, '0');
   loadDaily();
 }
 
@@ -114,8 +116,8 @@ async function loadDaily() {
 
   const { data } = await db.from('collections')
     .select('amount_collected,collected_at,notes,stores(name),profiles(name),bills(bill_no)')
-    .gte('collected_at', currentDate + 'T00:00:00')
-    .lt('collected_at', new Date(new Date(currentDate).getTime() + 86400000).toISOString().split('T')[0] + 'T00:00:00')
+    .gte('collected_at', currentDate + 'T00:00:00+05:30')
+    .lte('collected_at', currentDate + 'T23:59:59+05:30')
     .order('collected_at', { ascending: false });
 
   const cols = data || [];
