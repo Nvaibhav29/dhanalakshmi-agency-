@@ -137,7 +137,7 @@ function renderPage() {
             <div class="mt-4">${statusBadge(b.status)}${b.is_dummy?'&nbsp;<span class="badge badge-purple">Dummy</span>':''}</div>
           </div>
           <div class="item-right">
-            <div class="item-amount">${fmt(b.total_amount)}</div>
+            <div class="item-amount">${fmt(b.amount)}</div>
             <div class="text-xs text-muted mt-4">${fmtDate(b.created_at)}</div>
           </div>
         </div>`).join('')}
@@ -170,7 +170,7 @@ async function saveDBill() {
   if (!bill_no || !bill_date || !selStoreId || !total_amount) { showToast('All fields + store required','warning'); return; }
   const btn = document.getElementById('add-btn');
   btnLoading(btn, true, 'Save D Bill');
-  const { error } = await db.from('pre_bills').insert({ bill_no, bill_date, store_id: selStoreId, total_amount, status: 'added', is_dummy: false });
+  const { error } = await db.from('pre_bills').insert({ bill_no, bill_date, store_id: selStoreId, amount: total_amount, status: 'added', is_dummy: false });
   btnLoading(btn, false, 'Save D Bill');
   if (error) { showToast(error.message.includes('unique') ? `${bill_no} already exists!` : error.message, 'error'); return; }
   showToast(`D Bill ${bill_no} added!`, 'success');
