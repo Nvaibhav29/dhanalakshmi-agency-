@@ -193,19 +193,20 @@ function renderPage() {
     ${filtered.length === 0
       ? `<div class="empty-state"><span class="empty-icon">📤</span><div class="empty-title">No D Bills</div><div class="empty-sub">Add a D Bill with the + button</div></div>`
       : filtered.map(b => `
-        <div class="item-card" style="position:relative">
-          ${selectMode ? `<input type="checkbox" class="dbill-cb" data-id="${b.id}" onchange="onCheckChange()" style="position:absolute;top:14px;right:14px;width:18px;height:18px;cursor:pointer;accent-color:var(--accent)"/>` : ''}
-          <div class="item-icon" style="background:${b.is_dummy?'var(--purple-soft)':b.status==='matched'?'var(--success-soft)':b.status==='notfound'?'var(--warning-soft)':'var(--accent-soft)'}">
-            ${b.is_dummy?'🗂':b.status==='matched'?'✅':b.status==='notfound'?'⚠️':'📋'}
+        <div class="item-card" style="${b.status==='added'?'opacity:0.5':''}">
+          ${selectMode ? `<div style="margin-right:12px;flex-shrink:0"><input type="checkbox" class="dbill-cb" data-id="${b.id}" onchange="onCheckChange()" style="width:22px;height:22px;cursor:pointer;accent-color:var(--accent)"/></div>` : ''}
+          <div style="flex:1;min-width:0">
+            <div style="font-size:14px;font-weight:800;color:var(--accent);font-family:monospace">${b.bill_no}</div>
+            <div style="font-size:11px;color:var(--text-dim);font-family:monospace">${b.store_code||''}</div>
+            <div style="font-size:13px;font-weight:600;color:var(--text);margin-top:2px">${b.stores?.name||'—'}</div>
+            <div style="font-size:14px;font-weight:700;color:var(--text);margin-top:3px">${fmt(b.amount)}</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${b.bill_date}</div>
           </div>
-          <div class="item-body">
-            <div class="item-title">${b.bill_no}</div>
-            <div class="item-sub">${b.stores?.name||'—'} · ${fmtDate(b.bill_date)}</div>
-            <div class="mt-4">${statusBadge(b.status)}${b.is_dummy?'&nbsp;<span class="badge badge-purple">Dummy</span>':''}</div>
-          </div>
-          <div class="item-right">
-            <div class="item-amount">${fmt(b.amount)}</div>
-            <div class="text-xs text-muted mt-4">${fmtDate(b.created_at)}</div>
+          <div style="text-align:right;flex-shrink:0;max-width:72px">
+            <div style="font-size:11px;font-weight:700;color:${b.status==='matched'?'var(--success)':b.status==='added'?'var(--text-dim)':b.status==='notfound'?'var(--warning)':'var(--danger)'}">
+              ${b.status==='matched'?'✓ Matched':b.status==='added'?'✓ Added':b.status==='notfound'?'⚠ Not Found':'✕ Error'}
+            </div>
+            ${b.is_dummy?'<div style="font-size:10px;color:var(--purple);margin-top:4px;font-weight:700">🗂 Dummy</div>':''}
           </div>
         </div>`).join('')}
   `;
