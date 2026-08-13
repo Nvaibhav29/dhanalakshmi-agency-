@@ -6,29 +6,61 @@
   <meta name="theme-color" content="#0b1120"/>
   <title>D Bills — CollectPro Owner</title>
   <link rel="stylesheet" href="style.css"/>
+  <style>
+    .bill-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; margin-bottom: 8px;
+      display: flex; align-items: center; gap: 12px;
+      transition: var(--transition);
+    }
+    .bill-card.selected { border-color: var(--accent); background: var(--accent-soft); }
+    .bill-card.added    { opacity: 0.45; }
+    .cb-box {
+      width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; cursor: pointer; transition: var(--transition);
+    }
+    .cb-box.checked { background: var(--accent); border-color: var(--accent); }
+    .cb-box.checked::after { content: '✓'; color: #fff; font-size: 13px; font-weight: 700; }
+    .bill-body { flex: 1; min-width: 0; }
+    .bill-no   { font-size: 14px; font-weight: 800; color: var(--accent); font-family: monospace; }
+    .bill-code { font-size: 11px; color: var(--text-dim); font-family: monospace; }
+    .bill-name { font-size: 13px; font-weight: 600; color: var(--text); margin-top: 2px; }
+    .bill-amt  { font-size: 14px; font-weight: 700; color: var(--text); margin-top: 3px; }
+    .bill-date { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .bill-status { text-align: right; flex-shrink: 0; max-width: 72px; }
+    .st-matched  { font-size: 11px; font-weight: 700; color: var(--success); }
+    .st-added    { font-size: 11px; font-weight: 700; color: var(--text-dim); }
+    .st-notfound { font-size: 11px; font-weight: 700; color: var(--warning); }
+    .st-error    { font-size: 11px; font-weight: 700; color: var(--danger); }
+    .st-dummy    { font-size: 10px; font-weight: 700; color: var(--purple); margin-top: 4px; }
+    .bottom-bar {
+      position: fixed; bottom: var(--nav-h); left: 0; right: 0; z-index: 95;
+      background: var(--bg-card2); border-top: 1px solid var(--border);
+      padding: 12px 16px; display: none;
+      align-items: center; justify-content: space-between;
+    }
+    .bottom-bar.visible { display: flex; }
+  </style>
 </head>
 <body>
 
 <div class="top-bar">
   <div class="top-bar-title">D Bills</div>
-  <div class="flex-center gap-8">
-    <button class="btn btn-sm" id="select-mode-btn" style="background:var(--bg-card2);color:var(--text-muted);border:1px solid var(--border);height:34px;padding:0 12px;font-size:12px" onclick="toggleSelectMode()">Select</button>
-    <button class="top-bar-action" id="logout-btn">⧀</button>
-  </div>
-</div>
-
-<!-- Sticky action bar -->
-<div id="action-bar" style="display:none;position:fixed;top:60px;left:0;right:0;z-index:90;background:var(--accent);padding:10px 16px;display:none;align-items:center;justify-content:space-between;gap:8px">
-  <span id="sel-count" style="font-size:13px;font-weight:700;color:#fff">0 selected</span>
-  <div class="flex-center gap-8">
-    <button class="btn btn-sm" style="background:#ffffff22;color:#fff;border:1px solid #ffffff44" onclick="moveSelectedToBills()">📋 Bills</button>
-    <button class="btn btn-sm" style="background:#7c3aed;color:#fff" onclick="markSelectedAsDummy()">🗂 Dummy</button>
-    <button class="btn btn-sm" style="background:#ffffff22;color:#fff;border:1px solid #ffffff44" onclick="clearSelection()">✕</button>
-  </div>
+  <button class="top-bar-action" id="logout-btn">⬠</button>
 </div>
 
 <div class="page" id="page">
   <div class="loading-center"><span class="spinner"></span></div>
+</div>
+
+<!-- Bottom action bar (like mobile app) -->
+<div class="bottom-bar" id="action-bar">
+  <span id="sel-count" style="font-size:14px;font-weight:600;color:var(--text-muted)">0 selected</span>
+  <div class="flex-center gap-8">
+    <button class="btn btn-primary btn-md" onclick="moveSelectedToBills()">✅ Add to Bills</button>
+    <button class="btn btn-md" style="background:var(--bg-card);border:1px solid var(--border);color:var(--text)" onclick="markSelectedAsDummy()">🗂 Dummy</button>
+  </div>
 </div>
 
 <button class="fab" onclick="openModal('add-modal')">＋</button>
@@ -89,60 +121,8 @@
 <script src="app.js"></script>
 <script>
 let allDBills = [], stores = [], selStoreId = null;
-let activeFilter = '', selectMode = false;
-
-(async () => {
-  const p = await requireOwner(); if (!p) return;
-  setupTopBar(p);
-  document.getElementById('a-date').value = todayIST();
-  await Promise.all([loadStores(), loadDBills()]);
-})();
-
-function toggleSelectMode() {
-  selectMode = !selectMode;
-  const btn = document.getElementById('select-mode-btn');
-  btn.textContent = selectMode ? 'Done' : 'Select';
-  btn.style.color = selectMode ? 'var(--accent)' : '';
-  if (!selectMode) clearSelection();
-  else renderPage();
-}
-function getChecked() { return [...document.querySelectorAll('.dbill-cb:checked')].map(cb => cb.dataset.id); }
-function onCheckChange() {
-  const n = getChecked().length;
-  const bar = document.getElementById('action-bar');
-  bar.style.display = n ? 'flex' : 'none';
-  document.getElementById('sel-count').textContent = `${n} selected`;
-}
-function clearSelection() {
-  document.querySelectorAll('.dbill-cb').forEach(cb => cb.checked = false);
-  document.getElementById('action-bar').style.display = 'none';
-}
-async function moveSelectedToBills() {
-  const ids = getChecked(); if (!ids.length) return;
-  const selected = allDBills.filter(b => ids.includes(b.id));
-  const { data: existing } = await db.from('bills').select('bill_no');
-  const existingNos = new Set((existing||[]).map(b => b.bill_no));
-  let added = 0, skipped = 0;
-  for (const b of selected) {
-    if (existingNos.has(b.bill_no)) { skipped++; continue; }
-    const { error } = await db.from('bills').insert({ bill_no: b.bill_no, bill_date: b.bill_date, store_id: b.store_id, total_amount: b.amount });
-    if (error) continue;
-    await db.from('pre_bills').update({ status: 'added' }).eq('id', b.id);
-    added++;
-  }
-  let msg = `${added} moved to Bills`;
-  if (skipped) msg += ` · ${skipped} already existed`;
-  showToast(msg, added > 0 ? 'success' : 'warning');
-  clearSelection(); selectMode = false;
-  document.getElementById('select-mode-btn').textContent = 'Select';
-  await loadDBills();
-}
-async function markSelectedAsDummy() {
-  const ids = getChecked(); if (!ids.length) return;
-  await db.from('pre_bills').update({ is_dummy: true }).in('id', ids);
-  showToast(`${ids.length} marked as Dummy`, 'success');
-  clearSelection(); await loadDBills();
-}
+let activeFilter = '';
+let selected = new Set();
 
 (async () => {
   const p = await requireOwner(); if (!p) return;
@@ -163,7 +143,26 @@ async function loadStores() {
 async function loadDBills() {
   const { data } = await db.from('pre_bills').select('*,stores(name)').order('created_at', { ascending: false });
   allDBills = data || [];
+  selected = new Set();
+  updateActionBar();
   renderPage();
+}
+
+function toggleSelect(id) {
+  selected.has(id) ? selected.delete(id) : selected.add(id);
+  updateActionBar();
+  // Update just this card visually
+  const card = document.getElementById('card-' + id);
+  const cb   = document.getElementById('cb-' + id);
+  if (card) card.classList.toggle('selected', selected.has(id));
+  if (cb)   cb.classList.toggle('checked', selected.has(id));
+}
+
+function updateActionBar() {
+  const n = selected.size;
+  const bar = document.getElementById('action-bar');
+  bar.classList.toggle('visible', n > 0);
+  document.getElementById('sel-count').textContent = `${n} selected`;
 }
 
 function renderPage() {
@@ -178,9 +177,9 @@ function renderPage() {
 
   document.getElementById('page').innerHTML = `
     <div class="summary-bar">
-      <span class="sum-chip" style="background:var(--success-soft);color:var(--success)">✓ ${matched} Matched</span>
-      <span class="sum-chip" style="background:var(--warning-soft);color:var(--warning)">? ${notfound} Not Found</span>
-      <span class="sum-chip" style="background:var(--accent-soft);color:var(--accent)">+ ${added} Added</span>
+      <span class="sum-chip" style="background:var(--success-soft);color:var(--success)">${matched} Matched</span>
+      <span class="sum-chip" style="background:var(--warning-soft);color:var(--warning)">${notfound} Not Found</span>
+      <span class="sum-chip" style="background:var(--accent-soft);color:var(--accent)">${added} Added</span>
       <span class="sum-chip" style="background:var(--purple-soft);color:var(--purple)">🗂 ${dummy} Dummy</span>
     </div>
     <div class="chips">
@@ -193,26 +192,50 @@ function renderPage() {
     ${filtered.length === 0
       ? `<div class="empty-state"><span class="empty-icon">📤</span><div class="empty-title">No D Bills</div><div class="empty-sub">Add a D Bill with the + button</div></div>`
       : filtered.map(b => `
-        <div class="item-card" style="${b.status==='added'?'opacity:0.5':''}">
-          ${selectMode ? `<div style="margin-right:12px;flex-shrink:0"><input type="checkbox" class="dbill-cb" data-id="${b.id}" onchange="onCheckChange()" style="width:22px;height:22px;cursor:pointer;accent-color:var(--accent)"/></div>` : ''}
-          <div style="flex:1;min-width:0">
-            <div style="font-size:14px;font-weight:800;color:var(--accent);font-family:monospace">${b.bill_no}</div>
-            <div style="font-size:11px;color:var(--text-dim);font-family:monospace">${b.store_code||''}</div>
-            <div style="font-size:13px;font-weight:600;color:var(--text);margin-top:2px">${b.stores?.name||'—'}</div>
-            <div style="font-size:14px;font-weight:700;color:var(--text);margin-top:3px">${fmt(b.amount)}</div>
-            <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${b.bill_date}</div>
+        <div class="bill-card ${selected.has(b.id)?'selected':''} ${b.status==='added'?'added':''}" id="card-${b.id}" onclick="toggleSelect('${b.id}')">
+          <div class="cb-box ${selected.has(b.id)?'checked':''}" id="cb-${b.id}"></div>
+          <div class="bill-body">
+            <div class="bill-no">${b.bill_no}</div>
+            <div class="bill-code">${b.store_code||''}</div>
+            <div class="bill-name">${b.stores?.name||'—'}</div>
+            <div class="bill-amt">${fmt(b.amount)}</div>
+            <div class="bill-date">${b.bill_date}</div>
           </div>
-          <div style="text-align:right;flex-shrink:0;max-width:72px">
-            <div style="font-size:11px;font-weight:700;color:${b.status==='matched'?'var(--success)':b.status==='added'?'var(--text-dim)':b.status==='notfound'?'var(--warning)':'var(--danger)'}">
-              ${b.status==='matched'?'✓ Matched':b.status==='added'?'✓ Added':b.status==='notfound'?'⚠ Not Found':'✕ Error'}
-            </div>
-            ${b.is_dummy?'<div style="font-size:10px;color:var(--purple);margin-top:4px;font-weight:700">🗂 Dummy</div>':''}
+          <div class="bill-status">
+            <div class="st-${b.status}">${b.status==='matched'?'✓ Matched':b.status==='added'?'✓ Added':b.status==='notfound'?'⚠ Not Found':'✕ Error'}</div>
+            ${b.is_dummy?'<div class="st-dummy">🗂 Dummy</div>':''}
           </div>
         </div>`).join('')}
   `;
 }
 
-function setF(f) { activeFilter = f; renderPage(); }
+function setF(f) { activeFilter = f; selected = new Set(); updateActionBar(); renderPage(); }
+
+async function moveSelectedToBills() {
+  if (!selected.size) return;
+  const sel = allDBills.filter(b => selected.has(b.id));
+  const { data: existing } = await db.from('bills').select('bill_no');
+  const existingNos = new Set((existing||[]).map(b => b.bill_no));
+  let added = 0, skipped = 0;
+  for (const b of sel) {
+    if (existingNos.has(b.bill_no)) { skipped++; continue; }
+    const { error } = await db.from('bills').insert({ bill_no: b.bill_no, bill_date: b.bill_date, store_id: b.store_id, total_amount: b.amount });
+    if (error) continue;
+    await db.from('pre_bills').delete().eq('id', b.id);
+    added++;
+  }
+  let msg = `${added} moved to Bills`;
+  if (skipped) msg += ` · ${skipped} already existed`;
+  showToast(msg, added > 0 ? 'success' : 'warning');
+  await loadDBills();
+}
+
+async function markSelectedAsDummy() {
+  if (!selected.size) return;
+  await db.from('pre_bills').update({ is_dummy: true }).in('id', [...selected]);
+  showToast(`${selected.size} marked as Dummy`, 'success');
+  await loadDBills();
+}
 
 function filterStores() {
   const q = document.getElementById('a-store-search')?.value?.toLowerCase() || '';
