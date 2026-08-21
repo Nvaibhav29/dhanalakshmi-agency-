@@ -6,6 +6,87 @@
   <meta name="theme-color" content="#0b1120"/>
   <title>Reports — CollectPro Owner</title>
   <link rel="stylesheet" href="style.css"/>
+  <style>
+    /* Stat grid — 2x2 like mobile app */
+    .stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+    .stat-card2 {
+      background:var(--bg-card); border:1px solid var(--border); border-radius:16px;
+      padding:14px; display:flex; flex-direction:column; align-items:center; gap:4px;
+    }
+    .stat-card2 .s-icon  { font-size:22px; }
+    .stat-card2 .s-val   { font-size:17px; font-weight:800; }
+    .stat-card2 .s-label { font-size:10px; color:var(--text-muted); text-align:center; }
+
+    /* Collection card */
+    .col-card {
+      background:var(--bg-card); border:1px solid var(--border); border-radius:14px;
+      padding:14px; margin-bottom:8px; display:flex; align-items:center; gap:12px;
+    }
+    .col-icon  { width:40px; height:40px; border-radius:12px; background:var(--success-soft); display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+    .col-body  { flex:1; min-width:0; }
+    .col-store { font-size:14px; font-weight:700; color:var(--text); }
+    .col-meta  { font-size:11px; color:var(--text-muted); margin-top:2px; }
+    .col-amt   { font-size:16px; font-weight:800; color:var(--success); flex-shrink:0; }
+
+    /* Total card at bottom of daily */
+    .total-bar {
+      background:var(--accent); border-radius:16px; padding:16px 20px;
+      display:flex; justify-content:space-between; align-items:center; margin:12px 0;
+    }
+    .total-bar-label { font-size:13px; font-weight:600; color:#ffffff99; }
+    .total-bar-val   { font-size:22px; font-weight:900; color:#fff; }
+
+    /* Date picker */
+    .date-row {
+      display:flex; align-items:center; justify-content:space-between;
+      background:var(--bg-card); border:1px solid var(--border); border-radius:14px;
+      padding:12px 16px; margin-bottom:14px;
+    }
+    .date-arrow { width:36px; height:36px; border-radius:10px; background:var(--bg-card2); border:1px solid var(--border); font-size:20px; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--text); }
+    .date-center { text-align:center; }
+    .date-main { font-size:15px; font-weight:700; color:var(--text); }
+    .date-sub  { font-size:11px; color:var(--text-muted); margin-top:2px; }
+
+    /* Paid bills tab */
+    .range-card { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:12px; }
+    .range-row  { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+    .range-field { flex:1; }
+    .range-label { font-size:10px; font-weight:600; color:var(--text-dim); letter-spacing:1px; margin-bottom:4px; }
+    .range-input { width:100%; background:var(--bg-card2); border:1px solid var(--border); border-radius:10px; padding:8px 10px; color:var(--text); font-size:14px; box-sizing:border-box; }
+    .range-sep { font-size:16px; color:var(--text-muted); padding:0 4px; margin-top:14px; }
+    .range-actions { display:flex; gap:8px; }
+
+    /* Result bar */
+    .result-bar {
+      background:var(--bg-card2); border:1px solid var(--border); border-radius:12px;
+      padding:12px 16px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center;
+    }
+    .result-text { font-size:13px; color:var(--text-muted); font-weight:600; }
+    .result-amt  { font-size:16px; font-weight:800; color:var(--success); }
+
+    /* Paid bill card */
+    .paid-card { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; margin-bottom:8px; overflow:hidden; }
+    .paid-header { display:flex; justify-content:space-between; padding:14px; }
+    .paid-bill-no { font-size:15px; font-weight:800; color:var(--accent); font-family:monospace; }
+    .paid-store   { font-size:13px; font-weight:600; color:var(--text); margin-top:2px; }
+    .paid-code    { font-size:11px; color:var(--text-dim); font-family:monospace; }
+    .paid-right   { text-align:right; }
+    .cleared-badge { background:var(--success-soft); color:var(--success); font-size:11px; font-weight:700; border-radius:8px; padding:3px 8px; display:inline-block; margin-bottom:4px; }
+    .paid-amt  { font-size:16px; font-weight:800; color:var(--text); }
+    .paid-date { font-size:11px; color:var(--text-muted); margin-top:2px; }
+    .hist-btn  { width:100%; background:var(--bg-card2); border:none; border-top:1px solid var(--border); padding:10px; cursor:pointer; color:var(--accent); font-size:12px; font-weight:600; text-align:center; }
+    .hist-list { background:var(--bg-input); border-top:1px solid var(--border); padding:12px 14px; }
+    .hist-row  { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border); }
+    .hist-row:last-child { border-bottom:none; }
+    .hist-part { font-size:12px; font-weight:700; color:var(--text); }
+    .hist-meta { font-size:11px; color:var(--text-muted); margin-top:2px; }
+    .hist-amt  { font-size:14px; font-weight:800; color:var(--success); }
+
+    .section-title { font-size:16px; font-weight:700; color:var(--text); margin-bottom:12px; }
+    .tab-row { display:flex; gap:8px; margin-bottom:14px; }
+    .tab-btn { flex:1; height:40px; border-radius:10px; font-size:12px; font-weight:600; cursor:pointer; border:1px solid var(--border); background:var(--bg-card); color:var(--text-muted); }
+    .tab-btn.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  </style>
 </head>
 <body>
 
@@ -14,59 +95,110 @@
   <button class="top-bar-action" id="logout-btn">⬠</button>
 </div>
 
-<div class="page">
+<div class="page" id="page-root" style="padding-top:8px">
 
-  <!-- Tab toggle -->
-  <div style="display:flex;background:var(--bg-card);border-radius:var(--radius);padding:4px;margin-bottom:14px;border:1px solid var(--border)">
-    <button id="tab-daily" class="btn" style="flex:1;height:38px;font-size:13px;background:var(--accent);color:#fff;border-radius:12px" onclick="switchTab('daily')">Daily</button>
-    <button id="tab-bills" class="btn btn-secondary" style="flex:1;height:38px;font-size:13px" onclick="switchTab('bills')">Paid Bills</button>
+  <!-- Tab row -->
+  <div class="tab-row">
+    <button class="tab-btn active" id="tab-daily" onclick="switchTab('daily')">📅 Daily Report</button>
+    <button class="tab-btn" id="tab-paid"  onclick="switchTab('paid')">✅ Paid Bills</button>
   </div>
 
-  <!-- Daily Collections Tab -->
-  <div id="tab-daily-content">
-    <!-- Date Navigator -->
-    <div class="date-nav">
-      <button class="date-nav-btn" onclick="shiftDate(-1)">‹</button>
-      <div>
-        <div class="date-nav-text" id="date-display">Today</div>
-        <div class="text-xs text-muted" style="text-align:center" id="date-sub"></div>
+  <!-- ── DAILY TAB ── -->
+  <div id="daily-section">
+    <!-- Date navigator -->
+    <div class="date-row">
+      <button class="date-arrow" onclick="changeDate(-1)">‹</button>
+      <div class="date-center">
+        <div class="date-main" id="date-main">Today</div>
+        <div class="date-sub"  id="date-sub"></div>
       </div>
-      <button class="date-nav-btn" onclick="shiftDate(1)">›</button>
+      <button class="date-arrow" onclick="changeDate(1)">›</button>
     </div>
 
-    <!-- Total card -->
-    <div class="total-card" id="total-card" style="display:none">
-      <div>
-        <div class="total-label">Total Collected</div>
-        <div class="text-xs text-muted mt-4" id="coll-count"></div>
+    <!-- Stat cards -->
+    <div class="stats-grid" id="stats-grid" style="display:none">
+      <div class="stat-card2" id="sc-visited">
+        <span class="s-icon">🏪</span>
+        <span class="s-val" id="sv-visited">0</span>
+        <span class="s-label">Stores Visited</span>
       </div>
-      <div class="total-val" id="total-val">₹0</div>
+      <div class="stat-card2" style="border-color:var(--success)33">
+        <span class="s-icon">💰</span>
+        <span class="s-val" id="sv-collected" style="color:var(--success)">₹0</span>
+        <span class="s-label">Collected</span>
+      </div>
+      <div class="stat-card2" style="border-color:var(--warning)33">
+        <span class="s-icon">📋</span>
+        <span class="s-val" id="sv-pending" style="color:var(--warning)">0</span>
+        <span class="s-label">Pending Bills</span>
+      </div>
+      <div class="stat-card2" style="border-color:var(--purple)33">
+        <span class="s-icon">📊</span>
+        <span class="s-val" id="sv-avg" style="color:var(--purple)">₹0</span>
+        <span class="s-label">Avg Per Store</span>
+      </div>
     </div>
 
-    <!-- Collections list -->
+    <div class="section-title" id="col-section-title" style="display:none">Collections</div>
     <div id="daily-list">
       <div class="loading-center"><span class="spinner"></span></div>
     </div>
+
+    <!-- Total bar -->
+    <div class="total-bar" id="total-bar" style="display:none">
+      <div>
+        <div class="total-bar-label">Total Collected</div>
+        <div class="date-sub" id="total-count" style="color:#ffffff66;margin-top:2px"></div>
+      </div>
+      <div class="total-bar-val" id="total-val">₹0</div>
+    </div>
   </div>
 
-  <!-- Paid Bills Tab -->
-  <div id="tab-bills-content" style="display:none">
-    <div class="search-bar">
-      <span class="search-icon">🔍</span>
-      <input id="pb-search" placeholder="Search bill or store..." oninput="filterPaidBills()"/>
+  <!-- ── PAID BILLS TAB ── -->
+  <div id="paid-section" style="display:none">
+    <!-- Date range -->
+    <div class="range-card">
+      <div class="range-row">
+        <div class="range-field">
+          <div class="range-label">FROM</div>
+          <input id="from-date" type="date" class="range-input"/>
+        </div>
+        <span class="range-sep">→</span>
+        <div class="range-field">
+          <div class="range-label">TO</div>
+          <input id="to-date" type="date" class="range-input"/>
+        </div>
+      </div>
+      <div class="range-actions">
+        <button class="btn btn-primary btn-md" style="flex:1" id="load-btn" onclick="loadPaidBills()">🔍 Load</button>
+        <button class="btn btn-md" style="flex:1;background:var(--bg-card2);border:1px solid var(--border);color:var(--text)" onclick="exportCSV()">📊 Export CSV</button>
+      </div>
     </div>
-    <div id="paid-bills-list">
-      <div class="loading-center"><span class="spinner"></span></div>
+
+    <!-- Result bar -->
+    <div class="result-bar" id="result-bar" style="display:none">
+      <span class="result-text" id="result-text">0 bills cleared</span>
+      <span class="result-amt" id="result-amt">₹0</span>
+    </div>
+
+    <!-- Paid bills list -->
+    <div id="paid-list">
+      <div class="empty-state">
+        <span class="empty-icon">📂</span>
+        <div class="empty-title">Select a date range</div>
+        <div class="empty-sub">then tap Load to see paid bills</div>
+      </div>
     </div>
   </div>
+
 </div>
 
 <nav class="bottom-nav">
   <a href="dashboard.html" class="nav-tab"><span class="nav-tab-icon">🏠</span><span class="nav-tab-label">Home</span></a>
-  <a href="bills.html" class="nav-tab"><span class="nav-tab-icon">📋</span><span class="nav-tab-label">Bills</span></a>
-  <a href="dbills.html" class="nav-tab"><span class="nav-tab-icon">📤</span><span class="nav-tab-label">D Bills</span></a>
-  <a href="stores.html" class="nav-tab"><span class="nav-tab-icon">🏪</span><span class="nav-tab-label">Stores</span></a>
-  <a href="reports.html" class="nav-tab active"><span class="nav-tab-icon">📊</span><span class="nav-tab-label">Reports</span></a>
+  <a href="bills.html"     class="nav-tab"><span class="nav-tab-icon">📋</span><span class="nav-tab-label">Bills</span></a>
+  <a href="dbills.html"    class="nav-tab"><span class="nav-tab-icon">📤</span><span class="nav-tab-label">D Bills</span></a>
+  <a href="stores.html"    class="nav-tab"><span class="nav-tab-icon">🏪</span><span class="nav-tab-label">Stores</span></a>
+  <a href="reports.html"   class="nav-tab active"><span class="nav-tab-icon">📊</span><span class="nav-tab-label">Reports</span></a>
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -74,106 +206,203 @@
 <script>
 let currentDate = todayIST();
 let allPaidBills = [];
-let currentTab = 'daily';
+let expandedIds = new Set();
+let histCache = {};
+let activeTab = 'daily';
 
 (async () => {
   const p = await requireOwner(); if (!p) return;
   setupTopBar(p);
+
+  // Set default date range (first of month → today)
+  const d = new Date(Date.now() + 5.5*60*60*1000);
+  const firstOfMonth = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-01';
+  document.getElementById('from-date').value = firstOfMonth;
+  document.getElementById('to-date').value   = todayIST();
+
   await loadDaily();
 })();
 
+// ── Tab switch ─────────────────────────────────────
 function switchTab(tab) {
-  currentTab = tab;
-  document.getElementById('tab-daily-content').style.display  = tab === 'daily'  ? '' : 'none';
-  document.getElementById('tab-bills-content').style.display  = tab === 'bills'  ? '' : 'none';
-  document.getElementById('tab-daily').style.background = tab === 'daily' ? 'var(--accent)' : '';
-  document.getElementById('tab-daily').style.color      = tab === 'daily' ? '#fff'           : '';
-  document.getElementById('tab-daily').className        = `btn ${tab==='daily'?'':'btn-secondary'}`;
-  document.getElementById('tab-bills').style.background = tab === 'bills' ? 'var(--accent)' : '';
-  document.getElementById('tab-bills').style.color      = tab === 'bills' ? '#fff'           : '';
-  document.getElementById('tab-bills').className        = `btn ${tab==='bills'?'':'btn-secondary'}`;
-  if (tab === 'bills' && allPaidBills.length === 0) loadPaidBills();
+  activeTab = tab;
+  document.getElementById('daily-section').style.display = tab === 'daily' ? '' : 'none';
+  document.getElementById('paid-section').style.display  = tab === 'paid'  ? '' : 'none';
+  document.getElementById('tab-daily').className = 'tab-btn' + (tab==='daily'?' active':'');
+  document.getElementById('tab-paid').className  = 'tab-btn' + (tab==='paid' ?' active':'');
 }
 
-function shiftDate(delta) {
-  const [y, m, d] = currentDate.split('-').map(Number);
-  const date = new Date(y, m - 1, d + delta);
-  currentDate = date.getFullYear() + '-' +
-    String(date.getMonth() + 1).padStart(2, '0') + '-' +
-    String(date.getDate()).padStart(2, '0');
+// ── Daily report ───────────────────────────────────
+function changeDate(delta) {
+  const [y,m,d] = currentDate.split('-').map(Number);
+  const nd = new Date(y, m-1, d+delta);
+  currentDate = nd.getFullYear() + '-' + String(nd.getMonth()+1).padStart(2,'0') + '-' + String(nd.getDate()).padStart(2,'0');
   loadDaily();
 }
 
 async function loadDaily() {
   document.getElementById('daily-list').innerHTML = '<div class="loading-center"><span class="spinner"></span></div>';
-  document.getElementById('total-card').style.display = 'none';
+  document.getElementById('stats-grid').style.display = 'none';
+  document.getElementById('total-bar').style.display  = 'none';
+  document.getElementById('col-section-title').style.display = 'none';
 
-  // Display date
-  const d = new Date(currentDate + 'T00:00:00');
   const isToday = currentDate === todayIST();
-  document.getElementById('date-display').textContent = isToday ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'long' });
-  document.getElementById('date-sub').textContent = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+  const d = new Date(currentDate + 'T12:00:00');
+  document.getElementById('date-main').textContent = isToday ? 'Today' : d.toLocaleDateString('en-IN', { weekday:'long' });
+  document.getElementById('date-sub').textContent  = d.toLocaleDateString('en-IN', { day:'2-digit', month:'long', year:'numeric' });
 
-  const { data } = await db.from('collections')
-    .select('amount_collected,collected_at,notes,stores(name),profiles(name),bills(bill_no)')
-    .gte('collected_at', currentDate + 'T00:00:00+05:30')
-    .lte('collected_at', currentDate + 'T23:59:59+05:30')
-    .order('collected_at', { ascending: false });
+  // Load collections (all employees) + pending bills count in parallel
+  const [colRes, billsRes] = await Promise.all([
+    db.from('collections')
+      .select('amount_collected,collected_at,notes,stores(name),profiles(name),bills(bill_no)')
+      .gte('collected_at', currentDate + 'T00:00:00+05:30')
+      .lte('collected_at', currentDate + 'T23:59:59+05:30')
+      .order('collected_at', { ascending: false }),
+    db.from('bills').select('id').neq('status','paid'),
+  ]);
 
-  const cols = data || [];
-  const total = cols.reduce((s, c) => s + (c.amount_collected||0), 0);
+  const cols        = colRes.data || [];
+  const total       = cols.reduce((s,c) => s+(c.amount_collected||0), 0);
+  const visited     = new Set(cols.map(c => c.store_id)).size;
+  const pendingBills= (billsRes.data||[]).length;
+  const avg         = visited ? Math.round(total/visited) : 0;
 
   if (cols.length > 0) {
-    document.getElementById('total-card').style.display = 'flex';
-    document.getElementById('total-val').textContent = fmt(total);
-    document.getElementById('coll-count').textContent = `${cols.length} collection${cols.length>1?'s':''}`;
+    document.getElementById('stats-grid').style.display = 'grid';
+    document.getElementById('sv-visited').textContent   = visited;
+    document.getElementById('sv-collected').textContent = fmt(total);
+    document.getElementById('sv-pending').textContent   = pendingBills;
+    document.getElementById('sv-avg').textContent       = fmt(avg);
+    document.getElementById('col-section-title').style.display = '';
+    document.getElementById('total-bar').style.display  = 'flex';
+    document.getElementById('total-val').textContent    = fmt(total);
+    document.getElementById('total-count').textContent  = `${cols.length} collection${cols.length>1?'s':''}`;
   }
 
   document.getElementById('daily-list').innerHTML = cols.length === 0
     ? `<div class="empty-state"><span class="empty-icon">📭</span><div class="empty-title">No collections</div><div class="empty-sub">on ${fmtDate(currentDate)}</div></div>`
     : cols.map(c => `
-      <div class="item-card">
-        <div class="item-icon" style="background:var(--success-soft)">💵</div>
-        <div class="item-body">
-          <div class="item-title">${c.stores?.name||'—'}</div>
-          <div class="item-sub">Bill: ${c.bills?.bill_no||'—'} · ${c.profiles?.name||'—'}</div>
-          <div class="item-sub">${fmtTime(c.collected_at)}</div>
-          ${c.notes ? `<div class="text-xs text-muted mt-4">💬 ${c.notes}</div>` : ''}
+      <div class="col-card">
+        <div class="col-icon">💵</div>
+        <div class="col-body">
+          <div class="col-store">${c.stores?.name||'—'}</div>
+          <div class="col-meta">Bill: ${c.bills?.bill_no||'—'} · ${c.profiles?.name||'—'}</div>
+          <div class="col-meta">${fmtTime(c.collected_at)}</div>
+          ${c.notes?`<div class="col-meta" style="color:var(--text-muted)">💬 ${c.notes}</div>`:''}
         </div>
-        <div class="item-right">
-          <div class="item-amount success">+${fmt(c.amount_collected)}</div>
-        </div>
+        <div class="col-amt">+${fmt(c.amount_collected)}</div>
       </div>`).join('');
 }
 
+// ── Paid bills ─────────────────────────────────────
 async function loadPaidBills() {
-  document.getElementById('paid-bills-list').innerHTML = '<div class="loading-center"><span class="spinner"></span></div>';
-  const { data } = await db.from('bills').select('*,stores(name),collections(amount_collected,collected_at)').eq('status','paid').order('updated_at', { ascending: false });
+  const from = document.getElementById('from-date').value;
+  const to   = document.getElementById('to-date').value;
+  if (!from || !to) { showToast('Select both dates','warning'); return; }
+
+  const btn = document.getElementById('load-btn');
+  btnLoading(btn, true, '🔍 Load');
+  document.getElementById('paid-list').innerHTML = '<div class="loading-center"><span class="spinner"></span></div>';
+  document.getElementById('result-bar').style.display = 'none';
+
+  const { data } = await db.from('bills')
+    .select('id,bill_no,bill_date,total_amount,paid_amount,created_at,stores(name,store_code)')
+    .eq('status','paid')
+    .gte('created_at', from + 'T00:00:00+05:30')
+    .lte('created_at', to   + 'T23:59:59+05:30')
+    .order('created_at', { ascending: false });
+
+  btnLoading(btn, false, '🔍 Load');
   allPaidBills = data || [];
-  renderPaidBills(allPaidBills);
+  expandedIds = new Set();
+  histCache   = {};
+  renderPaidBills();
 }
 
-function filterPaidBills() {
-  const q = document.getElementById('pb-search').value.toLowerCase();
-  renderPaidBills(q ? allPaidBills.filter(b => b.bill_no.toLowerCase().includes(q) || b.stores?.name?.toLowerCase().includes(q)) : allPaidBills);
+function renderPaidBills() {
+  const total = allPaidBills.reduce((s,b) => s+Number(b.total_amount),0);
+  if (allPaidBills.length > 0) {
+    document.getElementById('result-bar').style.display = 'flex';
+    document.getElementById('result-text').textContent  = `${allPaidBills.length} bills cleared in this range`;
+    document.getElementById('result-amt').textContent   = fmt(total);
+  }
+
+  document.getElementById('paid-list').innerHTML = allPaidBills.length === 0
+    ? `<div class="empty-state"><span class="empty-icon">📂</span><div class="empty-title">No paid bills</div><div class="empty-sub">in selected date range</div></div>`
+    : allPaidBills.map(b => {
+        const isExp = expandedIds.has(b.id);
+        const hist  = histCache[b.id] || [];
+        return `
+        <div class="paid-card">
+          <div class="paid-header">
+            <div>
+              <div class="paid-bill-no">${b.bill_no}</div>
+              <div class="paid-store">${b.stores?.name||'—'}</div>
+              <div class="paid-code">${b.stores?.store_code||''}</div>
+            </div>
+            <div class="paid-right">
+              <span class="cleared-badge">✓ Cleared</span>
+              <div class="paid-amt">${fmt(b.total_amount)}</div>
+              <div class="paid-date">${fmtDate(b.created_at)}</div>
+            </div>
+          </div>
+          <button class="hist-btn" onclick="toggleHistory('${b.id}')">
+            ${isExp ? '▲ Hide History' : '▼ View Payment History'}
+          </button>
+          ${isExp ? `<div class="hist-list">
+            ${hist.length === 0
+              ? '<div class="loading-center" style="padding:16px"><span class="spinner"></span></div>'
+              : hist.map((h,i) => `
+                <div class="hist-row">
+                  <div>
+                    <div class="hist-part">Part ${i+1}</div>
+                    <div class="hist-meta">${fmtDate(h.collected_at)} · ${fmtTime(h.collected_at)}</div>
+                    <div class="hist-meta">By: ${h.profiles?.name||'—'}</div>
+                  </div>
+                  <div class="hist-amt">+${fmt(h.amount_collected)}</div>
+                </div>`).join('')}
+          </div>` : ''}
+        </div>`;
+      }).join('');
 }
 
-function renderPaidBills(bills) {
-  document.getElementById('paid-bills-list').innerHTML = bills.length === 0
-    ? `<div class="empty-state"><span class="empty-icon">🎉</span><div class="empty-title">No paid bills yet</div></div>`
-    : bills.map(b => `
-      <div class="item-card">
-        <div class="item-icon" style="background:var(--success-soft)">✅</div>
-        <div class="item-body">
-          <div class="item-title">${b.bill_no}</div>
-          <div class="item-sub">${b.stores?.name||'—'} · ${fmtDate(b.bill_date)}</div>
-          <div class="mt-4"><span class="badge badge-success">✓ Paid</span></div>
-        </div>
-        <div class="item-right">
-          <div class="item-amount success">${fmt(b.total_amount)}</div>
-          <div class="text-xs text-muted mt-4">${b.collections?.length||0} payments</div>
-        </div>
-      </div>`).join('');
+async function toggleHistory(billId) {
+  if (expandedIds.has(billId)) {
+    expandedIds.delete(billId);
+    renderPaidBills();
+    return;
+  }
+  expandedIds.add(billId);
+  renderPaidBills(); // show spinner
+  if (!histCache[billId]) {
+    const { data } = await db.from('collections')
+      .select('amount_collected,collected_at,profiles(name)')
+      .eq('bill_id', billId).order('collected_at', { ascending: true });
+    histCache[billId] = data || [];
+  }
+  renderPaidBills();
+}
+
+async function exportCSV() {
+  const { data: bills } = await db.from('bills')
+    .select('bill_no,total_amount,paid_amount,bill_date,created_at,stores(name,store_code)')
+    .eq('status','paid').order('created_at', { ascending: true });
+  if (!bills?.length) { showToast('No paid bills to export','warning'); return; }
+  const header = 'Bill No,Store,Store Code,Total,Paid,Bill Date,Cleared Date\n';
+  const rows = bills.map(b => [
+    b.bill_no,
+    `"${b.stores?.name||''}"`,
+    b.stores?.store_code||'',
+    b.total_amount, b.paid_amount,
+    b.bill_date,
+    b.created_at?.split('T')[0]||''
+  ].join(',')).join('\n');
+  const blob = new Blob([header+rows], { type:'text/csv' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = 'paid_bills.csv'; a.click();
+  URL.revokeObjectURL(url);
+  showToast('CSV downloaded!','success');
 }
 </script>
 </body>

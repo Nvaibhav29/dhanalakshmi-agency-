@@ -63,20 +63,25 @@
   const h = new Date(Date.now() + 5.5*60*60*1000).getHours();
   document.getElementById('greeting').textContent = h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
 
-  // Load all data in parallel
-  const [storesRes, billsRes, collectRes] = await Promise.all([
+  const today = todayIST();
+  const todayStart = today + 'T00:00:00+05:30';
+  const todayEnd   = today + 'T23:59:59+05:30';
+
+  // All queries in parallel — today collections is a SEPARATE query (not limit-8)
+  const [storesRes, billsRes, todayColRes, recentColRes] = await Promise.all([
     db.from('stores').select('id', { count:'exact' }).eq('is_active', true),
     db.from('bills').select('balance,status,total_amount'),
+    db.from('collections').select('amount_collected').gte('collected_at', todayStart).lte('collected_at', todayEnd),
     db.from('collections').select('amount_collected,collected_at,stores(name),profiles(name)').order('collected_at', { ascending: false }).limit(8),
   ]);
 
   const bills       = billsRes.data || [];
-  const cols        = collectRes.data || [];
-  const today       = todayIST();
+  const cols        = recentColRes.data || [];
+  const todayCols   = todayColRes.data || [];
   const outstanding = bills.filter(b => b.status !== 'paid').reduce((s,b) => s + (b.balance||0), 0);
-  const todayTotal  = cols.filter(c => c.collected_at?.startsWith(today)).reduce((s,c) => s + (c.amount_collected||0), 0);
+  const todayTotal  = todayCols.reduce((s,c) => s + (c.amount_collected||0), 0);
   const pendingCnt  = bills.filter(b => b.status !== 'paid').length;
-  const paidToday   = cols.filter(c => c.collected_at?.startsWith(today)).length;
+  const paidToday   = todayCols.length;
 
   document.getElementById('page').innerHTML = `
     <!-- Stats -->

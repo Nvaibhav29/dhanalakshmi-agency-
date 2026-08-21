@@ -11,7 +11,12 @@
 
 <div class="top-bar">
   <div class="top-bar-title">Bills</div>
-  <button class="top-bar-action" id="logout-btn">⬠</button>
+  <button class="top-bar-action" id="logout-btn">⧀</button>
+</div>
+
+<div class="search-bar" style="margin:8px 16px 0">
+  <span class="search-icon">🔍</span>
+  <input id="bill-search" placeholder="Search bill no or store..." oninput="renderPage()"/>
 </div>
 
 <div class="page" id="page">
@@ -175,9 +180,11 @@ async function loadBills() {
 }
 
 function renderPage() {
+  const q = (document.getElementById('bill-search')?.value||'').toLowerCase().trim();
   let filtered = allBills;
   if (statusFilter) filtered = filtered.filter(b => b.status === statusFilter);
   if (storeFilter)  filtered = filtered.filter(b => b.store_id === storeFilter);
+  if (q) filtered = filtered.filter(b => b.bill_no.toLowerCase().includes(q) || (b.stores?.name||'').toLowerCase().includes(q));
 
   const total = allBills.reduce((s,b) => s + (b.status !== 'paid' ? (b.balance||0) : 0), 0);
   const paid  = allBills.filter(b => b.status === 'paid').length;

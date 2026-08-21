@@ -60,7 +60,12 @@
 
 <div class="top-bar">
   <div class="top-bar-title">D Bills</div>
-  <button class="top-bar-action" id="logout-btn">⬠</button>
+  <button class="top-bar-action" id="logout-btn">⧀</button>
+</div>
+
+<div class="search-bar" style="margin:8px 16px 0">
+  <span class="search-icon">🔍</span>
+  <input id="dbill-search" placeholder="Search bill no or store..." oninput="renderPage()"/>
 </div>
 
 <!-- Bottom action bar (shows when items are selected) -->
@@ -235,9 +240,11 @@ function updateActionBar() {
 
 // ── Render ────────────────────────────────────────
 function renderPage() {
+  const q = (document.getElementById('dbill-search')?.value||'').toLowerCase().trim();
   const nonDummy = allDBills.filter(b => !b.is_dummy);
   const dummies  = allDBills.filter(b => b.is_dummy);
-  const visible  = activeTab === 'dummy' ? dummies : nonDummy;
+  let visible  = activeTab === 'dummy' ? dummies : nonDummy;
+  if (q) visible = visible.filter(b => b.bill_no.toLowerCase().includes(q) || (b.stores?.name||'').toLowerCase().includes(q));
 
   const matched  = nonDummy.filter(b => b.status === 'matched').length;
   const notfound = nonDummy.filter(b => b.status === 'notfound').length;
