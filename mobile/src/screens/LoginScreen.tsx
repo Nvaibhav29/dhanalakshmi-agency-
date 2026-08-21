@@ -27,7 +27,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
       const { data: profile, error: profErr } = await supabase
         .from('profiles').select('*').eq('id', data.user.id).single();
       if (profErr || !profile) { setError('Profile not found'); await supabase.auth.signOut(); return; }
-      if (profile.role !== 'employee') { setError('This app is for employees only'); await supabase.auth.signOut(); return; }
+      if (profile.role !== 'employee' && profile.role !== 'owner') { setError('Access denied'); await supabase.auth.signOut(); return; }
 
       // Notify App.tsx to proceed to PIN setup/verify
       onLoginSuccess?.();
@@ -52,7 +52,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
         <View style={s.brand}>
           <View style={s.logoCircle}><Text style={s.logoEmoji}>🏪</Text></View>
           <Text style={s.appName}>CollectPro</Text>
-          <Text style={s.appSub}>Employee Portal</Text>
+          <Text style={s.appSub}>Collection Management</Text>
         </View>
 
         {/* Card */}
@@ -101,7 +101,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
           </TouchableOpacity>
         </View>
 
-        <Text style={s.version}>CollectPro v2.0 · Employee</Text>
+        <Text style={s.version}>CollectPro v2.1 · Dhanalakshmi Agency</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
