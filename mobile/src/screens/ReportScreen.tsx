@@ -70,7 +70,7 @@ export async function runWeeklyExportIfDue() {
 }
 
 // ─── Main Component ──────────────────────────────────────────────────────────
-export default function ReportScreen() {
+export default function ReportScreen({ isOwner = false }: { isOwner?: boolean }) {
   const [tab,          setTab]          = useState<'daily' | 'paid'>('daily');
 
   // Daily report state
@@ -105,11 +105,16 @@ export default function ReportScreen() {
   const loadDaily = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
+
+    // Owner: all employees; Employee: own collections only
+    let colQuery = supabase.from('collections').select('*,stores(name)')
+      .gte('collected_at', selectedDate + 'T00:00:00+05:30')
+      .lte('collected_at', selectedDate + 'T23:59:59+05:30')
+      .order('collected_at', { ascending: false });
+    if (!isOwner) colQuery = colQuery.eq('employee_id', user.id);
+
     const [colRes, billsRes] = await Promise.all([
-      supabase.from('collections').select('*,stores(name)').eq('employee_id', user.id)
-        .gte('collected_at', selectedDate + 'T00:00:00+05:30')
-        .lte('collected_at', selectedDate + 'T23:59:59+05:30')
-        .order('collected_at', { ascending: false }),
+      colQuery,
       supabase.from('bills').select('id').neq('status', 'paid'),
     ]);
     const cols = colRes.data || [];
@@ -277,8 +282,8 @@ export default function ReportScreen() {
               </View>
             )}
 
-            {/* Submit Cash button — only for today, only when there are collections */}
-            {collections.length > 0 && selectedDate === todayIST && (
+            {/* Submit Cash — only for employee, only for today */}
+            {!isOwner && collections.length > 0 && selectedDate === todayIST && (
               cashSubmitted
                 ? <View style={s.submittedBadge}>
                     <Text style={s.submittedIcon}>✅</Text>

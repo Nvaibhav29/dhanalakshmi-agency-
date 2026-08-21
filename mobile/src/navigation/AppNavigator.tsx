@@ -1,15 +1,17 @@
 // src/navigation/AppNavigator.tsx
-import React from 'react';
-import { View, Text } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, ActivityIndicator } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
 import DashboardScreen from '../screens/DashboardScreen';
 import CollectScreen   from '../screens/CollectScreen';
 import BillsScreen     from '../screens/BillsScreen';
 import PreBillScreen   from '../screens/PreBillScreen';
 import ReportScreen    from '../screens/ReportScreen';
+import OwnerNavigator  from './OwnerNavigator';
 
 const Tab   = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -64,11 +66,34 @@ function MainTabs() {
   );
 }
 
+// ── Role-aware root ────────────────────────────────────────────────────────────
+function RoleRouter() {
+  const [role, setRole] = useState<'owner' | 'employee' | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) { setRole('employee'); return; }
+      const { data } = await supabase.from('profiles').select('role').eq('id', user.id).single();
+      setRole((data?.role === 'owner') ? 'owner' : 'employee');
+    })();
+  }, []);
+
+  if (!role) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={colors.accent} size="large" />
+      </View>
+    );
+  }
+
+  return role === 'owner' ? <OwnerNavigator /> : <MainTabs />;
+}
 
 export default function AppNavigator() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="MainTabs" component={MainTabs} />
+      <Stack.Screen name="MainTabs" component={RoleRouter} />
     </Stack.Navigator>
   );
 }

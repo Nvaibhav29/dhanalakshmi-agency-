@@ -13,7 +13,7 @@ import { colors } from '../theme/colors';
 type Bill  = { id: string; bill_no: string; bill_date: string; total_amount: number; paid_amount: number; balance: number; status: string; stores: { name: string } | null; };
 type Store = { id: string; name: string; route: string; };
 
-export default function BillsScreen() {
+export default function BillsScreen({ isOwner = false }: { isOwner?: boolean }) {
   const insets = useSafeAreaInsets();
   const [bills,        setBills]        = useState<Bill[]>([]);
   const [filtered,     setFiltered]     = useState<Bill[]>([]);
@@ -26,6 +26,12 @@ export default function BillsScreen() {
   const [addModal,     setAddModal]     = useState(false);
   const [stores,       setStores]       = useState<Store[]>([]);
   const [saving,       setSaving]       = useState(false);
+  // Owner: edit + delete
+  const [editBill,     setEditBill]     = useState<Bill | null>(null);
+  const [editForm,     setEditForm]     = useState({ bill_no: '', bill_date: '', total_amount: '' });
+  const [editSaving,   setEditSaving]   = useState(false);
+  const [delBill,      setDelBill]      = useState<Bill | null>(null);
+  const [deleting,     setDeleting]     = useState(false);
 
   // ✅ Fix 2: Add Bill form with store search + route filter
   const [form,          setForm]          = useState({ bill_no: '', bill_date: new Date().toISOString().split('T')[0], store_id: '', total_amount: '' });
@@ -110,6 +116,31 @@ export default function BillsScreen() {
     setSaving(false); load();
   };
 
+  // Owner: save edit
+  const saveEdit = async () => {
+    if (!editBill || !editForm.bill_no || !editForm.total_amount) { Alert.alert('Error', 'Fill all required fields'); return; }
+    setEditSaving(true);
+    const total   = parseFloat(editForm.total_amount);
+    const paid    = editBill.paid_amount || 0;
+    const balance = Math.max(total - paid, 0);
+    const status  = balance === 0 ? 'paid' : paid > 0 ? 'partial' : 'pending';
+    const { error } = await supabase.from('bills').update({ bill_no: editForm.bill_no, bill_date: editForm.bill_date, total_amount: total, balance, status }).eq('id', editBill.id);
+    setEditSaving(false);
+    if (error) { Alert.alert('Error', error.message); return; }
+    setEditBill(null); load();
+  };
+
+  // Owner: delete
+  const confirmDelete = async () => {
+    if (!delBill) return;
+    setDeleting(true);
+    await supabase.from('collections').delete().eq('bill_id', delBill.id);
+    const { error } = await supabase.from('bills').delete().eq('id', delBill.id);
+    setDeleting(false);
+    if (error) { Alert.alert('Error', error.message); return; }
+    setDelBill(null); load();
+  };
+
   const statusColor = (s: string) => s === 'paid' ? colors.success : s === 'partial' ? colors.warning : colors.danger;
   const fmtINR  = (n: number) => '₹' + (n || 0).toLocaleString('en-IN');
   const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -118,8 +149,20 @@ export default function BillsScreen() {
     <View style={s.billCard}>
       <View style={s.billTop}>
         <Text style={s.billNo}>{item.bill_no}</Text>
-        <View style={[s.badge, { backgroundColor: statusColor(item.status) + '22' }]}>
-          <Text style={[s.badgeText, { color: statusColor(item.status) }]}>{item.status?.toUpperCase()}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={[s.badge, { backgroundColor: statusColor(item.status) + '22' }]}>
+            <Text style={[s.badgeText, { color: statusColor(item.status) }]}>{item.status?.toUpperCase()}</Text>
+          </View>
+          {isOwner && (
+            <>
+              <TouchableOpacity onPress={() => { setEditBill(item); setEditForm({ bill_no: item.bill_no, bill_date: item.bill_date, total_amount: String(item.total_amount) }); }} style={s.iconBtn}>
+                <Text style={{ color: colors.accent, fontSize: 14 }}>✏️</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setDelBill(item)} style={s.iconBtn}>
+                <Text style={{ color: colors.danger, fontSize: 14 }}>🗑️</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </View>
       <Text style={s.storeName}>{item.stores?.name || '—'}</Text>
@@ -257,6 +300,46 @@ export default function BillsScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
+      {/* Owner: Edit Modal */}
+      {isOwner && (
+        <Modal visible={!!editBill} transparent animationType="slide" onRequestClose={() => setEditBill(null)}>
+          <View style={s.overlay}>
+            <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'}>
+              <View style={[s.modalCard, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+                <View style={s.handle} />
+                <Text style={s.modalTitle}>✏️ Edit Bill</Text>
+                <Text style={s.label}>BILL NUMBER</Text>
+                <TextInput style={[s.formInput, { marginBottom: 12 }]} value={editForm.bill_no} onChangeText={v => setEditForm(p => ({ ...p, bill_no: v }))} autoCapitalize="characters" placeholderTextColor={colors.textDim} />
+                <Text style={s.label}>BILL DATE</Text>
+                <TextInput style={[s.formInput, { marginBottom: 12 }]} value={editForm.bill_date} onChangeText={v => setEditForm(p => ({ ...p, bill_date: v }))} placeholder="YYYY-MM-DD" placeholderTextColor={colors.textDim} />
+                <Text style={s.label}>TOTAL AMOUNT</Text>
+                <TextInput style={[s.formInput, { marginBottom: 20 }]} value={editForm.total_amount} onChangeText={v => setEditForm(p => ({ ...p, total_amount: v }))} keyboardType="decimal-pad" placeholderTextColor={colors.textDim} />
+                <TouchableOpacity style={[s.saveBtnHeader, { borderRadius: 14, height: 50, alignItems: 'center', justifyContent: 'center', opacity: editSaving ? 0.6 : 1 }]} onPress={saveEdit} disabled={editSaving}>
+                  {editSaving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveBtnHeaderText}>Save Changes</Text>}
+                </TouchableOpacity>
+              </View>
+            </KeyboardAvoidingView>
+          </View>
+        </Modal>
+      )}
+
+      {/* Owner: Delete Confirm */}
+      {isOwner && (
+        <Modal visible={!!delBill} transparent animationType="fade" onRequestClose={() => setDelBill(null)}>
+          <View style={[s.overlay, { justifyContent: 'center', padding: 24 }]}>
+            <View style={{ backgroundColor: colors.bgCardHigh, borderRadius: 20, padding: 24 }}>
+              <Text style={[s.modalTitle, { marginBottom: 8 }]}>🗑️ Delete Bill</Text>
+              <Text style={{ color: colors.textMuted, marginBottom: 20 }}>Delete <Text style={{ color: colors.danger, fontWeight: '700' }}>{delBill?.bill_no}</Text>? This also deletes all payment history.</Text>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TouchableOpacity style={[s.closeBtn, { flex: 1 }]} onPress={() => setDelBill(null)}><Text style={s.closeBtnText}>Cancel</Text></TouchableOpacity>
+                <TouchableOpacity style={{ flex: 1, backgroundColor: colors.danger, borderRadius: 14, height: 48, alignItems: 'center', justifyContent: 'center', opacity: deleting ? 0.6 : 1 }} onPress={confirmDelete} disabled={deleting}>
+                  {deleting ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '700' }}>Delete</Text>}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
@@ -289,6 +372,7 @@ const s = StyleSheet.create({
   histBtnText:      { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
   fab:              { position: 'absolute', bottom: 24, right: 20, backgroundColor: colors.accent, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 13, elevation: 6, shadowColor: colors.accent, shadowOpacity: 0.5, shadowRadius: 8 },
   fabText:          { color: '#fff', fontWeight: '700', fontSize: 14 },
+  iconBtn:          { width: 30, height: 30, borderRadius: 8, backgroundColor: colors.bgInput, alignItems: 'center', justifyContent: 'center' },
 
   // History Modal
   overlay:          { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },

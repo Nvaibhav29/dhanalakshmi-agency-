@@ -178,7 +178,7 @@ function parseBillsFromText(
 // ─────────────────────────────────────────────
 //  Screen Component
 // ─────────────────────────────────────────────
-export default function PreBillScreen() {
+export default function PreBillScreen({ isOwner = false }: { isOwner?: boolean }) {
   const [preBills,   setPreBills]   = useState<PreBill[]>([]);
   const [loading,    setLoading]    = useState(true);
   const [extracting, setExtracting] = useState(false);
@@ -192,6 +192,12 @@ export default function PreBillScreen() {
   const [manualModal, setManualModal] = useState(false);
   const [mForm, setMForm] = useState({ bill_no: '', store_code: '', amount: '', bill_date: new Date().toISOString().split('T')[0] });
   const [mSaving, setMSaving] = useState(false);
+  // Owner: edit + delete
+  const [editItem,   setEditItem]   = useState<PreBill | null>(null);
+  const [editForm,   setEditForm]   = useState({ bill_no: '', amount: '', bill_date: '' });
+  const [editSaving, setEditSaving] = useState(false);
+  const [delItem,    setDelItem]    = useState<PreBill | null>(null);
+  const [deleting,   setDeleting]   = useState(false);
 
   const load = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -355,6 +361,30 @@ export default function PreBillScreen() {
     setSelected(new Set()); load();
   };
 
+  // Owner: edit D Bill
+  const saveEdit = async () => {
+    if (!editItem) return;
+    setEditSaving(true);
+    const { error } = await supabase.from('pre_bills').update({
+      bill_no:    editForm.bill_no.trim().toUpperCase(),
+      amount:     parseFloat(editForm.amount),
+      bill_date:  editForm.bill_date,
+    }).eq('id', editItem.id);
+    setEditSaving(false);
+    if (error) { Alert.alert('Error', error.message); return; }
+    setEditItem(null); load();
+  };
+
+  // Owner: delete D Bill
+  const confirmDelItem = async () => {
+    if (!delItem) return;
+    setDeleting(true);
+    const { error } = await supabase.from('pre_bills').delete().eq('id', delItem.id);
+    setDeleting(false);
+    if (error) { Alert.alert('Error', error.message); return; }
+    setDelItem(null); load();
+  };
+
   const selectAll = () => {
     const visibleBills = activeTab === 'dummy'
       ? preBills.filter(b => b.is_dummy)
@@ -395,7 +425,19 @@ export default function PreBillScreen() {
           <Text style={s.billAmt}>₹{Number(item.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Text>
           <Text style={s.billDate}>{item.bill_date}</Text>
         </View>
-        <Text style={[s.status, { color: stColor }]}>{stLabel}</Text>
+        <View style={{ alignItems: 'flex-end', gap: 4 }}>
+          <Text style={[s.status, { color: stColor }]}>{stLabel}</Text>
+          {isOwner && (
+            <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+              <TouchableOpacity onPress={() => { setEditItem(item); setEditForm({ bill_no: item.bill_no, amount: String(item.amount), bill_date: item.bill_date }); }} style={{ padding: 4 }}>
+                <Text style={{ color: colors.accent, fontSize: 14 }}>✏️</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setDelItem(item)} style={{ padding: 4 }}>
+                <Text style={{ color: colors.danger, fontSize: 14 }}>🗑️</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
       </TouchableOpacity>
     );
   };
@@ -512,6 +554,58 @@ export default function PreBillScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* Owner: Edit D Bill Modal */}
+      {isOwner && (
+        <Modal visible={!!editItem} transparent animationType="slide" onRequestClose={() => setEditItem(null)}>
+          <KeyboardAvoidingView style={s.fullModal} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={s.fullModalHeader}>
+              <TouchableOpacity onPress={() => setEditItem(null)} style={s.backBtn}><Text style={s.backBtnText}>✕</Text></TouchableOpacity>
+              <Text style={s.fullModalTitle}>✏️ Edit D Bill</Text>
+              <TouchableOpacity style={[s.saveBtnHeader, editSaving && { opacity: 0.6 }]} onPress={saveEdit} disabled={editSaving}>
+                {editSaving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.saveBtnHeaderText}>Save</Text>}
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20 }}>
+              {[
+                { label: 'BILL NUMBER *', key: 'bill_no', caps: 'characters' as const },
+                { label: 'AMOUNT *', key: 'amount', kbd: 'decimal-pad' as const },
+                { label: 'BILL DATE', key: 'bill_date', placeholder: 'YYYY-MM-DD' },
+              ].map(f => (
+                <View key={f.key} style={{ marginBottom: 16 }}>
+                  <Text style={s.label}>{f.label}</Text>
+                  <TextInput style={s.formInput}
+                    placeholderTextColor={colors.textDim}
+                    value={(editForm as any)[f.key]}
+                    onChangeText={v => setEditForm(p => ({ ...p, [f.key]: v }))}
+                    keyboardType={f.kbd || 'default'}
+                    autoCapitalize={f.caps || 'none'} />
+                </View>
+              ))}
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+
+      {/* Owner: Delete D Bill Confirm */}
+      {isOwner && (
+        <Modal visible={!!delItem} transparent animationType="fade" onRequestClose={() => setDelItem(null)}>
+          <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 24 }}>
+            <View style={{ backgroundColor: colors.bgCardHigh, borderRadius: 20, padding: 24 }}>
+              <Text style={[s.fullModalTitle, { marginBottom: 8 }]}>🗑️ Delete D Bill</Text>
+              <Text style={{ color: colors.textMuted, marginBottom: 20 }}>Delete <Text style={{ color: colors.danger, fontWeight: '700' }}>{delItem?.bill_no}</Text>? This cannot be undone.</Text>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TouchableOpacity style={{ flex: 1, height: 48, borderRadius: 14, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }} onPress={() => setDelItem(null)}>
+                  <Text style={{ color: colors.textMuted, fontWeight: '600' }}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={{ flex: 1, backgroundColor: colors.danger, borderRadius: 14, height: 48, alignItems: 'center', justifyContent: 'center', opacity: deleting ? 0.6 : 1 }} onPress={confirmDelItem} disabled={deleting}>
+                  {deleting ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '700' }}>Delete</Text>}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
