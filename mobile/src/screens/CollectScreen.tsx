@@ -33,6 +33,7 @@ export default function CollectScreen() {
   const [saving,       setSaving]       = useState(false);
   const [userId,       setUserId]       = useState('');
   const [cashLocked,   setCashLocked]   = useState(false);
+  const [discount,     setDiscount]     = useState('');
   const insets = useSafeAreaInsets();
 
   // IST date helper — avoids wrong date when UTC != IST date
@@ -97,6 +98,7 @@ export default function CollectScreen() {
   const openCollect = async (store: Store) => {
     setModalStore(store);
     setAmount('');
+    setDiscount('');
     setSelectedBill(null);
     setStoreBills([]);
     setColDate(getISTDate());
@@ -136,16 +138,18 @@ export default function CollectScreen() {
     if (!modalStore || !selectedBill) return;
     Keyboard.dismiss();
     setSaving(true);
+    const disc = parseFloat(discount) || 0;
     const { error } = await supabase.from('collections').insert({
       store_id:         modalStore.id,
       bill_id:          selectedBill.id,
       employee_id:      userId,
       amount_collected: amt,
-      collected_at:     new Date().toISOString(), // actual time, not midnight
+      discount:         disc,
+      collected_at:     new Date().toISOString(),
     });
     if (error) { Alert.alert('Error', error.message); setSaving(false); return; }
-    setModalStore(null); setAmount(''); setSaving(false);
-    Alert.alert('✅ Collected', `₹${amt.toLocaleString('en-IN')} collected from ${modalStore.name}\nBill: ${selectedBill.bill_no}`);
+    setModalStore(null); setAmount(''); setDiscount(''); setSaving(false);
+    Alert.alert('✅ Collected', `₹${amt.toLocaleString('en-IN')} collected from ${modalStore.name}\nBill: ${selectedBill.bill_no}${disc > 0 ? `\nDiscount: ₹${disc.toLocaleString('en-IN')}\nNet Cash: ₹${(amt - disc).toLocaleString('en-IN')}` : ''}`);
     load();
   };
 
@@ -277,6 +281,27 @@ export default function CollectScreen() {
                   onSubmitEditing={Keyboard.dismiss}
                 />
               </View>
+
+              <Text style={s.label}>DISCOUNT (optional)</Text>
+              <View style={s.amtRow}>
+                <Text style={s.rupeeSign}>₹</Text>
+                <TextInput
+                  style={s.amtInput}
+                  placeholder="0.00"
+                  placeholderTextColor={colors.textDim}
+                  value={discount}
+                  onChangeText={setDiscount}
+                  keyboardType="decimal-pad"
+                  returnKeyType="done"
+                  onSubmitEditing={Keyboard.dismiss}
+                />
+              </View>
+              {(parseFloat(discount) > 0 && parseFloat(amount) > 0) && (
+                <View style={{ backgroundColor: colors.successSoft, borderRadius: 10, padding: 10, marginBottom: 8, flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ color: colors.success, fontSize: 12 }}>Net Cash</Text>
+                  <Text style={{ color: colors.success, fontWeight: '800', fontSize: 14 }}>₹{(parseFloat(amount) - parseFloat(discount)).toLocaleString('en-IN')}</Text>
+                </View>
+              )}
 
               <Text style={s.label}>DATE</Text>
               <TextInput

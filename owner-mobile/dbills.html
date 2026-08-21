@@ -319,13 +319,28 @@ function selStore(ctx, id, name) {
 }
 
 async function saveDBill() {
-  const bill_no = document.getElementById('a-billno').value.trim().toUpperCase();
-  const bill_date = document.getElementById('a-date').value;
+  const bill_no      = document.getElementById('a-billno').value.trim().toUpperCase();
+  const bill_date    = document.getElementById('a-date').value;
   const total_amount = parseFloat(document.getElementById('a-amount').value);
   if (!bill_no || !bill_date || !addStoreId || !total_amount) { showToast('All fields + store required','warning'); return; }
+
+  // Get store details for store_code and store_name
+  const store = stores.find(s => s.id === addStoreId);
+  const { data: { user } } = await db.auth.getUser();
+
   const btn = document.getElementById('add-btn');
   btnLoading(btn, true, 'Save D Bill');
-  const { error } = await db.from('pre_bills').insert({ bill_no, bill_date, store_id: addStoreId, amount: total_amount, status: 'added', is_dummy: false });
+  const { error } = await db.from('pre_bills').insert({
+    bill_no,
+    bill_date,
+    store_id:     addStoreId,
+    store_code:   store?.store_code || '',
+    store_name:   store?.name || '',
+    amount:       total_amount,
+    status:       'added',
+    is_dummy:     false,
+    extracted_by: user?.id || null,
+  });
   btnLoading(btn, false, 'Save D Bill');
   if (error) { showToast(error.message.includes('unique') ? `${bill_no} already exists!` : error.message, 'error'); return; }
   showToast(`D Bill ${bill_no} added!`, 'success');

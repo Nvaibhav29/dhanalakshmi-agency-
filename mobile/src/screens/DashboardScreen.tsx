@@ -1,6 +1,6 @@
 // src/screens/DashboardScreen.tsx
 import React, { useState, useCallback } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator, TextInput } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
@@ -13,6 +13,7 @@ export default function DashboardScreen({ navigation }: any) {
   const [stats,       setStats]       = useState({ stores: 0, pendingBills: 0, collectedToday: 0 });
   const [loading,     setLoading]     = useState(true);
   const [refreshing,  setRefreshing]  = useState(false);
+  const [search,      setSearch]      = useState('');
 
   const load = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -55,6 +56,15 @@ export default function DashboardScreen({ navigation }: any) {
 
   if (loading) return <View style={s.center}><ActivityIndicator color={colors.accent} size="large" /></View>;
 
+  const lq = search.toLowerCase();
+  const visibleStores = search.trim()
+    ? stores.filter(st =>
+        st.name.toLowerCase().includes(lq) ||
+        (st.store_code || '').toLowerCase().includes(lq) ||
+        (st.route || '').toLowerCase().includes(lq)
+      )
+    : stores;
+
   return (
     <ScrollView style={s.root} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}>
       {/* Header */}
@@ -77,10 +87,19 @@ export default function DashboardScreen({ navigation }: any) {
 
       {/* Store List */}
       <View style={s.section}>
-        <Text style={s.sectionTitle}>My Assigned Stores</Text>
-        {stores.length === 0
-          ? <View style={s.emptyCard}><Text style={s.emptyText}>No stores assigned yet</Text></View>
-          : stores.map(store => (
+        <View style={s.searchWrap}>
+          <Text style={s.searchIcon}>🔍</Text>
+          <TextInput
+            style={s.searchInput}
+            placeholder="Search store, code, route..."
+            placeholderTextColor={colors.textDim}
+            value={search}
+            onChangeText={setSearch}
+          />
+        </View>
+        {visibleStores.length === 0
+          ? <View style={s.emptyCard}><Text style={s.emptyText}>{search ? 'No stores match' : 'No stores assigned yet'}</Text></View>
+          : visibleStores.map(store => (
             <TouchableOpacity key={store.id} style={s.storeCard} activeOpacity={0.75}
               onPress={() => navigation.navigate('Collect', { storeId: store.id, storeName: store.name })}>
               <View style={s.storeLeft}>
@@ -131,6 +150,9 @@ const s = StyleSheet.create({
   statValue:    { fontSize: 18, fontWeight: '800' },
   statLabel:    { fontSize: 10, color: colors.textMuted, marginTop: 2, textAlign: 'center' },
   section:      { paddingHorizontal: 16 },
+  searchWrap:   { flexDirection: 'row', alignItems: 'center', marginBottom: 10, backgroundColor: colors.bgInput, borderRadius: 14, paddingHorizontal: 14, height: 46, borderWidth: 1, borderColor: colors.border },
+  searchIcon:   { fontSize: 14, marginRight: 8 },
+  searchInput:  { flex: 1, color: colors.text, fontSize: 14 },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 12 },
   emptyCard:    { backgroundColor: colors.bgCard, borderRadius: 14, padding: 24, alignItems: 'center' },
   emptyText:    { color: colors.textMuted, fontSize: 14 },

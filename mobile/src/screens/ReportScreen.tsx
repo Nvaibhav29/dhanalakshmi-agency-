@@ -76,7 +76,8 @@ export default function ReportScreen({ isOwner = false }: { isOwner?: boolean })
   // Daily report state
   const [loading,      setLoading]      = useState(true);
   const [collections,  setCollections]  = useState<any[]>([]);
-  const [stats,        setStats]        = useState({ visited: 0, collected: 0, pendingBills: 0, avgPerStore: 0 });
+  const [colSearch,    setColSearch]    = useState('');
+  const [stats,        setStats]        = useState({ visited: 0, collected: 0, pendingBills: 0, avgPerStore: 0, totalDiscount: 0, netCash: 0 });
   const [selectedDate, setSelectedDate] = useState(() => {
     const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
     return ist.toISOString().split('T')[0];
@@ -119,9 +120,10 @@ export default function ReportScreen({ isOwner = false }: { isOwner?: boolean })
     ]);
     const cols = colRes.data || [];
     setCollections(cols);
-    const total   = cols.reduce((s: number, c: any) => s + c.amount_collected, 0);
-    const visited = new Set(cols.map((c: any) => c.store_id)).size;
-    setStats({ visited, collected: total, pendingBills: (billsRes.data || []).length, avgPerStore: visited ? Math.round(total / visited) : 0 });
+    const total    = cols.reduce((s: number, c: any) => s + (c.amount_collected || 0), 0);
+    const totalDisc= cols.reduce((s: number, c: any) => s + (c.discount || 0), 0);
+    const visited  = new Set(cols.map((c: any) => c.store_id)).size;
+    setStats({ visited, collected: total, pendingBills: (billsRes.data || []).length, avgPerStore: visited ? Math.round(total / visited) : 0, totalDiscount: totalDisc, netCash: total - totalDisc });
     setLoading(false);
   };
 
@@ -261,9 +263,20 @@ export default function ReportScreen({ isOwner = false }: { isOwner?: boolean })
             </View>
             <View style={s.section}>
               <Text style={s.sectionTitle}>Collections</Text>
-              {collections.length === 0
+              {/* Search collections */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgInput, borderRadius: 12, paddingHorizontal: 12, height: 42, borderWidth: 1, borderColor: colors.border, marginBottom: 10 }}>
+                <Text style={{ fontSize: 14, marginRight: 8 }}>🔍</Text>
+                <TextInput
+                  style={{ flex: 1, color: colors.text, fontSize: 13 }}
+                  placeholder="Search store..."
+                  placeholderTextColor={colors.textDim}
+                  value={colSearch}
+                  onChangeText={setColSearch}
+                />
+              </View>
+              {(colSearch ? collections.filter(c => (c.stores as any)?.name?.toLowerCase().includes(colSearch.toLowerCase())) : collections).length === 0
                 ? <View style={s.empty}><Text style={s.emptyIcon}>📭</Text><Text style={s.emptyText}>No collections on this date</Text></View>
-                : collections.map((c, i) => (
+                : (colSearch ? collections.filter(c => (c.stores as any)?.name?.toLowerCase().includes(colSearch.toLowerCase())) : collections).map((c, i) => (
                   <View key={i} style={s.colCard}>
                     <View style={s.colIcon}><Text style={s.colIconText}>💵</Text></View>
                     <View style={s.colBody}>
@@ -276,10 +289,25 @@ export default function ReportScreen({ isOwner = false }: { isOwner?: boolean })
               }
             </View>
             {collections.length > 0 && (
-              <View style={s.totalCard}>
-                <Text style={s.totalLabel}>Total Collected</Text>
-                <Text style={s.totalVal}>{fmtINR(stats.collected)}</Text>
-              </View>
+              <>
+                {/* 3-column totals bar */}
+                <View style={s.totalCard}>
+                  <View style={{ alignItems: 'center', flex: 1 }}>
+                    <Text style={s.totalLabel}>Total Collected</Text>
+                    <Text style={s.totalVal}>{fmtINR(stats.collected)}</Text>
+                  </View>
+                  <View style={{ width: 1, backgroundColor: 'rgba(255,255,255,0.1)' }} />
+                  <View style={{ alignItems: 'center', flex: 1 }}>
+                    <Text style={[s.totalLabel, { color: colors.warning }]}>Discount</Text>
+                    <Text style={[s.totalVal, { fontSize: 18, color: colors.warning }]}>{fmtINR(stats.totalDiscount)}</Text>
+                  </View>
+                  <View style={{ width: 1, backgroundColor: 'rgba(255,255,255,0.1)' }} />
+                  <View style={{ alignItems: 'center', flex: 1 }}>
+                    <Text style={[s.totalLabel, { color: colors.success }]}>Net Cash</Text>
+                    <Text style={[s.totalVal, { fontSize: 18, color: colors.success }]}>{fmtINR(stats.netCash)}</Text>
+                  </View>
+                </View>
+              </>
             )}
 
             {/* Submit Cash — only for employee, only for today */}
@@ -429,9 +457,9 @@ const s = StyleSheet.create({
   colStore:     { fontSize: 14, fontWeight: '700', color: colors.text },
   colTime:      { fontSize: 12, color: colors.textDim, marginTop: 2 },
   colAmt:       { fontSize: 16, fontWeight: '800', color: colors.success },
-  totalCard:    { margin: 16, backgroundColor: colors.successSoft, borderRadius: 16, padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: colors.success + '44' },
-  totalLabel:   { fontSize: 14, color: colors.success, fontWeight: '600' },
-  totalVal:     { fontSize: 22, fontWeight: '800', color: colors.success },
+  totalCard:    { margin: 16, backgroundColor: colors.bgCard, borderRadius: 16, padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: colors.border },
+  totalLabel:   { fontSize: 11, color: colors.textMuted, fontWeight: '600', marginBottom: 4, textAlign: 'center' },
+  totalVal:     { fontSize: 20, fontWeight: '800', color: colors.text, textAlign: 'center' },
 
   submitCashBtn:  { marginHorizontal: 16, marginBottom: 8, backgroundColor: colors.accent, borderRadius: 16, height: 54, alignItems: 'center', justifyContent: 'center' },
   submitCashText: { color: '#fff', fontWeight: '800', fontSize: 16 },

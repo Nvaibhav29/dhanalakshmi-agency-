@@ -187,6 +187,7 @@ export default function PreBillScreen({ isOwner = false }: { isOwner?: boolean }
   const [userId,     setUserId]     = useState('');
   const [storeMap,   setStoreMap]   = useState<Record<string, { id: string; name: string }>>({});
   const [activeTab,  setActiveTab]  = useState<'all' | 'dummy'>('all');
+  const [search,     setSearch]     = useState('');
 
   // Manual entry modal
   const [manualModal, setManualModal] = useState(false);
@@ -402,9 +403,14 @@ export default function PreBillScreen({ isOwner = false }: { isOwner?: boolean }
   const added    = preBills.filter(b => !b.is_dummy && b.status === 'added').length;
   const dummyCount = preBills.filter(b => b.is_dummy).length;
 
-  const visibleBills = activeTab === 'dummy'
+  const visibleBills = (activeTab === 'dummy'
     ? preBills.filter(b => b.is_dummy)
-    : preBills.filter(b => !b.is_dummy);
+    : preBills.filter(b => !b.is_dummy)
+  ).filter(b => {
+    if (!search.trim()) return true;
+    const lq = search.toLowerCase();
+    return b.bill_no.toLowerCase().includes(lq) || (b.store_name || '').toLowerCase().includes(lq) || (b.store_code || '').toLowerCase().includes(lq);
+  });
 
   const allVisibleSelected = visibleBills.length > 0 && visibleBills.every(b => selected.has(b.id));
 
@@ -464,6 +470,18 @@ export default function PreBillScreen({ isOwner = false }: { isOwner?: boolean }
         <TouchableOpacity style={[s.tabBtn, activeTab === 'dummy' && s.tabBtnActive]} onPress={() => { setActiveTab('dummy'); setSelected(new Set()); }}>
           <Text style={[s.tabBtnText, activeTab === 'dummy' && s.tabBtnActiveText]}>🗂 Dummy Bills ({dummyCount})</Text>
         </TouchableOpacity>
+      </View>
+
+      {/* Search */}
+      <View style={s.searchWrap}>
+        <Text style={{ fontSize: 14, marginRight: 8 }}>🔍</Text>
+        <TextInput
+          style={{ flex: 1, color: colors.text, fontSize: 14 }}
+          placeholder="Search bill no or store..."
+          placeholderTextColor={colors.textDim}
+          value={search}
+          onChangeText={setSearch}
+        />
       </View>
 
       {/* Summary chips */}
@@ -623,6 +641,7 @@ const s = StyleSheet.create({
   root:             { flex: 1, backgroundColor: colors.bg },
   center:           { flex: 1, alignItems: 'center', justifyContent: 'center' },
   btnRow:           { flexDirection: 'row', margin: 16, gap: 10 },
+  searchWrap:       { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginBottom: 8, backgroundColor: colors.bgInput, borderRadius: 14, paddingHorizontal: 14, height: 46, borderWidth: 1, borderColor: colors.border },
   uploadBtn:        { backgroundColor: colors.accent, borderRadius: 14, height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   uploadIcon:       { fontSize: 20 },
   uploadBtnText:    { color: '#fff', fontWeight: '700', fontSize: 15 },
