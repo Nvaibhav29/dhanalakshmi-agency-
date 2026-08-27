@@ -2,7 +2,7 @@
 import React, { useState, useCallback, useRef } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, ActivityIndicator,
-  TouchableOpacity, Modal, TextInput, Alert,
+  TouchableOpacity, Modal, TextInput, Alert, RefreshControl,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -75,9 +75,17 @@ export default function ReportScreen({ isOwner = false }: { isOwner?: boolean })
 
   // Daily report state
   const [loading,      setLoading]      = useState(true);
+  const [refreshing,   setRefreshing]   = useState(false);
   const [collections,  setCollections]  = useState<any[]>([]);
   const [colSearch,    setColSearch]    = useState('');
-  const [stats,        setStats]        = useState({ visited: 0, collected: 0, pendingBills: 0, avgPerStore: 0, totalDiscount: 0, netCash: 0 });
+  const [stats, setStats] = useState({ visited: 0, collected: 0, pendingBills: 0, billsCleared: 0, totalDiscount: 0, netCash: 0 });
+  // Owner: edit/delete collection
+  const [editCol,      setEditCol]      = useState<any>(null);
+  const [editAmt,      setEditAmt]      = useState('');
+  const [editDisc,     setEditDisc]     = useState('');
+  const [editSaving,   setEditSaving]   = useState(false);
+  const [delCol,       setDelCol]       = useState<any>(null);
+  const [deleting,     setDeleting]     = useState(false);
   const [selectedDate, setSelectedDate] = useState(() => {
     const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
     return ist.toISOString().split('T')[0];
@@ -120,17 +128,23 @@ export default function ReportScreen({ isOwner = false }: { isOwner?: boolean })
     ]);
     const cols = colRes.data || [];
     setCollections(cols);
-    const total    = cols.reduce((s: number, c: any) => s + (c.amount_collected || 0), 0);
-    const totalDisc= cols.reduce((s: number, c: any) => s + (c.discount || 0), 0);
-    const visited  = new Set(cols.map((c: any) => c.store_id)).size;
-    setStats({ visited, collected: total, pendingBills: (billsRes.data || []).length, avgPerStore: visited ? Math.round(total / visited) : 0, totalDiscount: totalDisc, netCash: total - totalDisc });
+    const total     = cols.reduce((s: number, c: any) => s + (c.amount_collected || 0), 0);
+    const totalDisc = cols.reduce((s: number, c: any) => s + (c.discount || 0), 0);
+    const visited   = new Set(cols.map((c: any) => c.store_id)).size;
+    // Count bills that are now fully paid among today's collected bills
+    const billIds   = [...new Set(cols.map((c: any) => c.bill_id))];
+    let billsCleared = 0;
+    if (billIds.length > 0) {
+      const { data: clearedBills } = await supabase.from('bills').select('id').eq('status', 'paid').in('id', billIds);
+      billsCleared = (clearedBills || []).length;
+    }
+    setStats({ visited, collected: total, pendingBills: (billsRes.data || []).length, billsCleared, totalDiscount: totalDisc, netCash: total - totalDisc });
     setLoading(false);
   };
 
   useFocusEffect(useCallback(() => {
     setLoading(true);
     const init = async () => {
-      // Check if cash already submitted today
       const submitted = await AsyncStorage.getItem('cash_submitted_date');
       const today = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().split('T')[0];
       setCashSubmitted(submitted === today);
@@ -139,6 +153,48 @@ export default function ReportScreen({ isOwner = false }: { isOwner?: boolean })
     init();
     runWeeklyExportIfDue();
   }, [selectedDate, tab]));
+
+  const onRefresh = async () => { setRefreshing(true); await loadDaily(); setRefreshing(false); };
+
+  // ── Recalculate bill after edit/delete ───────────────────────────────────
+  const recalcBill = async (billId: string) => {
+    const { data: cols } = await supabase.from('collections').select('amount_collected').eq('bill_id', billId);
+    const totalPaid = (cols || []).reduce((s: number, c: any) => s + (c.amount_collected || 0), 0);
+    const { data: bill } = await supabase.from('bills').select('total_amount').eq('id', billId).single();
+    const totalAmount = bill?.total_amount || 0;
+    const balance = Math.max(0, totalAmount - totalPaid);
+    const status = totalPaid >= totalAmount ? 'paid' : totalPaid > 0 ? 'partial' : 'pending';
+    await supabase.from('bills').update({ paid_amount: totalPaid, balance, status }).eq('id', billId);
+  };
+
+  // ── Owner: save edit ──────────────────────────────────────────────────────
+  const saveEdit = async () => {
+    if (!editCol) return;
+    const amt = parseFloat(editAmt);
+    const disc = parseFloat(editDisc) || 0;
+    if (isNaN(amt) || amt <= 0) { Alert.alert('Error', 'Enter a valid amount'); return; }
+    // Prevent overpayment: check bill total
+    const { data: bill } = await supabase.from('bills').select('total_amount').eq('id', editCol.bill_id).single();
+    const billTotal = bill?.total_amount || 0;
+    if (amt > billTotal) { Alert.alert('Error', `Amount ₹${amt} exceeds bill total ₹${billTotal}`); return; }
+    setEditSaving(true);
+    const { error } = await supabase.from('collections').update({ amount_collected: amt, discount: disc }).eq('id', editCol.id);
+    if (error) { Alert.alert('Error', error.message); setEditSaving(false); return; }
+    await recalcBill(editCol.bill_id);
+    setEditCol(null); setEditSaving(false);
+    setLoading(true); await loadDaily();
+  };
+
+  // ── Owner: delete collection ──────────────────────────────────────────────
+  const confirmDelete = async () => {
+    if (!delCol) return;
+    setDeleting(true);
+    const { error } = await supabase.from('collections').delete().eq('id', delCol.id);
+    if (error) { Alert.alert('Error', error.message); setDeleting(false); return; }
+    await recalcBill(delCol.bill_id);
+    setDelCol(null); setDeleting(false);
+    setLoading(true); await loadDaily();
+  };
 
   // ── Load paid bills ──────────────────────────────────────────────────────
   const loadPaidBills = async () => {
@@ -247,7 +303,7 @@ export default function ReportScreen({ isOwner = false }: { isOwner?: boolean })
 
       {/* ── DAILY REPORT TAB ── */}
       {tab === 'daily' && (
-        <ScrollView>
+        <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} colors={[colors.accent]} />}>
           <View style={s.datePicker}>
             <TouchableOpacity style={s.arrow} onPress={() => changeDate(-1)}><Text style={s.arrowText}>‹</Text></TouchableOpacity>
             <Text style={s.dateText}>{new Date(selectedDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</Text>
@@ -256,10 +312,10 @@ export default function ReportScreen({ isOwner = false }: { isOwner?: boolean })
 
           {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} /> : <>
             <View style={s.statsGrid}>
-              <StatCard icon="🏪" label="Stores Visited"   value={String(stats.visited)}     color={colors.accent}  />
-              <StatCard icon="💰" label="Collected"        value={fmtINR(stats.collected)}   color={colors.success} />
-              <StatCard icon="📋" label="Pending Bills"    value={String(stats.pendingBills)} color={colors.warning} />
-              <StatCard icon="📊" label="Avg Per Store"    value={fmtINR(stats.avgPerStore)} color={colors.purple}  />
+              <StatCard icon="🏪" label="Stores Visited"   value={String(stats.visited)}      color={colors.accent}  />
+              <StatCard icon="💰" label="Collected"        value={fmtINR(stats.collected)}    color={colors.success} />
+              <StatCard icon="📋" label="Pending Bills"    value={String(stats.pendingBills)}  color={colors.warning} />
+              <StatCard icon="✅" label="Bills Cleared"    value={String(stats.billsCleared)}  color={colors.purple}  />
             </View>
             <View style={s.section}>
               <Text style={s.sectionTitle}>Collections</Text>
@@ -282,8 +338,21 @@ export default function ReportScreen({ isOwner = false }: { isOwner?: boolean })
                     <View style={s.colBody}>
                       <Text style={s.colStore}>{(c.stores as any)?.name || 'Unknown'}</Text>
                       <Text style={s.colTime}>{fmtTime(c.collected_at)}</Text>
+                      {(c.discount > 0) && <Text style={{ fontSize: 11, color: colors.warning, marginTop: 1 }}>Disc: {fmtINR(c.discount)}</Text>}
                     </View>
-                    <Text style={s.colAmt}>{fmtINR(c.amount_collected)}</Text>
+                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                      <Text style={s.colAmt}>{fmtINR(c.amount_collected)}</Text>
+                      {isOwner && (
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <TouchableOpacity onPress={() => { setEditCol(c); setEditAmt(String(c.amount_collected)); setEditDisc(String(c.discount || 0)); }}>
+                            <Text style={{ fontSize: 16 }}>✏️</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => setDelCol(c)}>
+                            <Text style={{ fontSize: 16 }}>🗑️</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </View>
                   </View>
                 ))
               }
@@ -411,6 +480,55 @@ export default function ReportScreen({ isOwner = false }: { isOwner?: boolean })
           </ScrollView>
         </View>
       )}
+
+      {/* ── EDIT COLLECTION MODAL (Owner) ── */}
+      <Modal visible={!!editCol} animationType="slide" transparent onRequestClose={() => setEditCol(null)}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <View style={{ backgroundColor: colors.bgCard, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24 }}>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: 4 }}>✏️ Edit Collection</Text>
+            <Text style={{ fontSize: 13, color: colors.textMuted, marginBottom: 16 }}>{(editCol?.stores as any)?.name || ''}</Text>
+            <Text style={{ fontSize: 10, color: colors.textDim, fontWeight: '600', letterSpacing: 1, marginBottom: 6 }}>AMOUNT COLLECTED</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgInput, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, height: 50, marginBottom: 12 }}>
+              <Text style={{ color: colors.textMuted, fontSize: 18, marginRight: 8 }}>₹</Text>
+              <TextInput style={{ flex: 1, color: colors.text, fontSize: 18, fontWeight: '700' }} value={editAmt} onChangeText={setEditAmt} keyboardType="decimal-pad" />
+            </View>
+            <Text style={{ fontSize: 10, color: colors.textDim, fontWeight: '600', letterSpacing: 1, marginBottom: 6 }}>DISCOUNT (optional)</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgInput, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, height: 50, marginBottom: 20 }}>
+              <Text style={{ color: colors.textMuted, fontSize: 18, marginRight: 8 }}>₹</Text>
+              <TextInput style={{ flex: 1, color: colors.text, fontSize: 18, fontWeight: '700' }} value={editDisc} onChangeText={setEditDisc} keyboardType="decimal-pad" />
+            </View>
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <TouchableOpacity onPress={() => setEditCol(null)} style={{ flex: 1, height: 50, borderRadius: 14, backgroundColor: colors.bgInput, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: colors.text, fontWeight: '600' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={saveEdit} disabled={editSaving} style={{ flex: 2, height: 50, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', opacity: editSaving ? 0.6 : 1 }}>
+                {editSaving ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 15 }}>Save Changes</Text>}
+              </TouchableOpacity>
+            </View>
+            <View style={{ height: 20 }} />
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── DELETE COLLECTION CONFIRM (Owner) ── */}
+      <Modal visible={!!delCol} animationType="fade" transparent onRequestClose={() => setDelCol(null)}>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)', padding: 24 }}>
+          <View style={{ backgroundColor: colors.bgCard, borderRadius: 20, padding: 24, width: '100%', borderWidth: 1, borderColor: colors.border }}>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: 8 }}>🗑️ Delete Collection?</Text>
+            <Text style={{ fontSize: 14, color: colors.textMuted, marginBottom: 6 }}>{(delCol?.stores as any)?.name || ''}</Text>
+            <Text style={{ fontSize: 22, fontWeight: '800', color: colors.danger, marginBottom: 8 }}>₹{delCol ? Number(delCol.amount_collected).toLocaleString('en-IN') : ''}</Text>
+            <Text style={{ fontSize: 13, color: colors.textMuted, marginBottom: 20 }}>Bill balance will be recalculated automatically.</Text>
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <TouchableOpacity onPress={() => setDelCol(null)} style={{ flex: 1, height: 48, borderRadius: 12, backgroundColor: colors.bgInput, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: colors.text, fontWeight: '600' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={confirmDelete} disabled={deleting} style={{ flex: 1, height: 48, borderRadius: 12, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', opacity: deleting ? 0.6 : 1 }}>
+                {deleting ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '700' }}>Delete</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
