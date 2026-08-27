@@ -26,15 +26,21 @@
     .col-body  { flex:1; min-width:0; }
     .col-store { font-size:14px; font-weight:700; color:var(--text); }
     .col-meta  { font-size:11px; color:var(--text-muted); margin-top:2px; }
-    .col-amt   { font-size:16px; font-weight:800; color:var(--success); flex-shrink:0; }
+    .col-right { display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex-shrink:0; }
+    .col-amt   { font-size:16px; font-weight:800; color:var(--success); }
+    .col-disc  { font-size:11px; color:var(--warning); }
+    .col-actions { display:flex; gap:10px; }
+    .col-actions button { background:none; border:none; font-size:18px; cursor:pointer; padding:0; line-height:1; }
 
-    /* Total card at bottom of daily */
+    /* Total bar — 3 columns */
     .total-bar {
-      background:var(--accent); border-radius:16px; padding:16px 20px;
+      background: var(--bg-card2); border:1px solid var(--border); border-radius:16px; padding:16px;
       display:flex; justify-content:space-between; align-items:center; margin:12px 0;
     }
-    .total-bar-label { font-size:13px; font-weight:600; color:#ffffff99; }
-    .total-bar-val   { font-size:22px; font-weight:900; color:#fff; }
+    .total-col { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; }
+    .total-col + .total-col { border-left:1px solid var(--border); }
+    .total-col-label { font-size:10px; font-weight:600; color:var(--text-muted); text-align:center; letter-spacing:.5px; }
+    .total-col-val   { font-size:18px; font-weight:900; }
 
     /* Date picker */
     .date-row {
@@ -133,9 +139,9 @@
         <span class="s-label">Pending Bills</span>
       </div>
       <div class="stat-card2" style="border-color:var(--purple)33">
-        <span class="s-icon">📊</span>
-        <span class="s-val" id="sv-avg" style="color:var(--purple)">₹0</span>
-        <span class="s-label">Avg Per Store</span>
+        <span class="s-icon">✅</span>
+        <span class="s-val" id="sv-cleared" style="color:var(--purple)">0</span>
+        <span class="s-label">Bills Cleared</span>
       </div>
     </div>
 
@@ -145,12 +151,20 @@
     </div>
 
     <!-- Total bar -->
+    <!-- 3-column total bar -->
     <div class="total-bar" id="total-bar" style="display:none">
-      <div>
-        <div class="total-bar-label">Total Collected</div>
-        <div class="date-sub" id="total-count" style="color:#ffffff66;margin-top:2px"></div>
+      <div class="total-col">
+        <div class="total-col-label">TOTAL COLLECTED</div>
+        <div class="total-col-val" id="total-val" style="color:var(--text)">₹0</div>
       </div>
-      <div class="total-bar-val" id="total-val">₹0</div>
+      <div class="total-col">
+        <div class="total-col-label">DISCOUNT</div>
+        <div class="total-col-val" id="total-disc" style="color:var(--warning)">₹0</div>
+      </div>
+      <div class="total-col">
+        <div class="total-col-label">NET CASH</div>
+        <div class="total-col-val" id="total-net" style="color:var(--success)">₹0</div>
+      </div>
     </div>
   </div>
 
@@ -254,7 +268,7 @@ async function loadDaily() {
   // Load collections (all employees) + pending bills count in parallel
   const [colRes, billsRes] = await Promise.all([
     db.from('collections')
-      .select('amount_collected,collected_at,notes,stores(name),profiles(name),bills(bill_no)')
+      .select('id,bill_id,amount_collected,discount,collected_at,notes,store_id,stores(name),profiles(name),bills(bill_no)')
       .gte('collected_at', currentDate + 'T00:00:00+05:30')
       .lte('collected_at', currentDate + 'T23:59:59+05:30')
       .order('collected_at', { ascending: false }),
@@ -263,25 +277,35 @@ async function loadDaily() {
 
   const cols        = colRes.data || [];
   const total       = cols.reduce((s,c) => s+(c.amount_collected||0), 0);
+  const totalDisc   = cols.reduce((s,c) => s+(c.discount||0), 0);
+  const netCash     = total - totalDisc;
   const visited     = new Set(cols.map(c => c.store_id)).size;
   const pendingBills= (billsRes.data||[]).length;
-  const avg         = visited ? Math.round(total/visited) : 0;
+
+  // Count bills cleared today
+  const billIds = [...new Set(cols.map(c => c.bill_id).filter(Boolean))];
+  let billsCleared = 0;
+  if (billIds.length > 0) {
+    const { data: cleared } = await db.from('bills').select('id').eq('status','paid').in('id', billIds);
+    billsCleared = (cleared||[]).length;
+  }
 
   if (cols.length > 0) {
     document.getElementById('stats-grid').style.display = 'grid';
     document.getElementById('sv-visited').textContent   = visited;
     document.getElementById('sv-collected').textContent = fmt(total);
     document.getElementById('sv-pending').textContent   = pendingBills;
-    document.getElementById('sv-avg').textContent       = fmt(avg);
+    document.getElementById('sv-cleared').textContent   = billsCleared;
     document.getElementById('col-section-title').style.display = '';
     document.getElementById('total-bar').style.display  = 'flex';
-    document.getElementById('total-val').textContent    = fmt(total);
-    document.getElementById('total-count').textContent  = `${cols.length} collection${cols.length>1?'s':''}`;
+    document.getElementById('total-val').textContent  = fmt(total);
+    document.getElementById('total-disc').textContent = fmt(totalDisc);
+    document.getElementById('total-net').textContent  = fmt(netCash);
   }
 
   document.getElementById('daily-list').innerHTML = cols.length === 0
     ? `<div class="empty-state"><span class="empty-icon">📭</span><div class="empty-title">No collections</div><div class="empty-sub">on ${fmtDate(currentDate)}</div></div>`
-    : cols.map(c => `
+    : cols.map((c,i) => `
       <div class="col-card">
         <div class="col-icon">💵</div>
         <div class="col-body">
@@ -289,9 +313,19 @@ async function loadDaily() {
           <div class="col-meta">Bill: ${c.bills?.bill_no||'—'} · ${c.profiles?.name||'—'}</div>
           <div class="col-meta">${fmtTime(c.collected_at)}</div>
           ${c.notes?`<div class="col-meta" style="color:var(--text-muted)">💬 ${c.notes}</div>`:''}
+          ${c.discount>0?`<div class="col-meta" style="color:var(--warning)">Disc: ${fmt(c.discount)}</div>`:''}
         </div>
-        <div class="col-amt">+${fmt(c.amount_collected)}</div>
+        <div class="col-right">
+          <div class="col-amt">+${fmt(c.amount_collected)}</div>
+          <div class="col-actions">
+            <button onclick="openEditCol(${i})" title="Edit">✏️</button>
+            <button onclick="openDelCol(${i})" title="Delete">🗑️</button>
+          </div>
+        </div>
       </div>`).join('');
+
+  // Store cols on window for edit/delete access
+  window._cols = cols;
 }
 
 // ── Paid bills ─────────────────────────────────────
@@ -404,6 +438,117 @@ async function exportCSV() {
   URL.revokeObjectURL(url);
   showToast('CSV downloaded!','success');
 }
+
+// ── Edit / Delete collections (Owner) ─────────────
+async function recalcBill(billId) {
+  const { data: cols } = await db.from('collections').select('amount_collected').eq('bill_id', billId);
+  const totalPaid = (cols||[]).reduce((s,c) => s+(c.amount_collected||0), 0);
+  const { data: bill } = await db.from('bills').select('total_amount').eq('id', billId).single();
+  const totalAmount = bill?.total_amount || 0;
+  const balance = Math.max(0, totalAmount - totalPaid);
+  const status  = totalPaid >= totalAmount ? 'paid' : totalPaid > 0 ? 'partial' : 'pending';
+  await db.from('bills').update({ paid_amount: totalPaid, balance, status }).eq('id', billId);
+}
+
+function openEditCol(i) {
+  const c = window._cols[i];
+  document.getElementById('ec-store').textContent = c.stores?.name || '';
+  document.getElementById('ec-amt').value  = c.amount_collected;
+  document.getElementById('ec-disc').value = c.discount || 0;
+  window._editColData = c;
+  openModal('edit-col-modal');
+}
+async function saveEditCol() {
+  const c    = window._editColData;
+  const amt  = parseFloat(document.getElementById('ec-amt').value);
+  const disc = parseFloat(document.getElementById('ec-disc').value) || 0;
+  if (!amt || amt <= 0) { showToast('Enter a valid amount','warning'); return; }
+  // Check bill total
+  const { data: bill } = await db.from('bills').select('total_amount').eq('id', c.bill_id).single();
+  if (amt > (bill?.total_amount||0)) { showToast(`Amount exceeds bill total ${fmt(bill?.total_amount)}`,'warning'); return; }
+  const btn = document.getElementById('ec-save-btn');
+  btnLoading(btn, true, 'Save');
+  const { error } = await db.from('collections').update({ amount_collected: amt, discount: disc }).eq('id', c.id);
+  if (error) { showToast(error.message,'error'); btnLoading(btn, false,'Save'); return; }
+  await recalcBill(c.bill_id);
+  btnLoading(btn, false,'Save');
+  closeModal('edit-col-modal');
+  showToast('Collection updated!','success');
+  await loadDaily();
+}
+
+function openDelCol(i) {
+  const c = window._cols[i];
+  document.getElementById('dc-store').textContent = c.stores?.name || '';
+  document.getElementById('dc-amt').textContent   = fmt(c.amount_collected);
+  window._delColData = c;
+  openModal('del-col-modal');
+}
+async function confirmDelCol() {
+  const c = window._delColData;
+  const btn = document.getElementById('dc-del-btn');
+  btnLoading(btn, true, 'Delete');
+  const { error } = await db.from('collections').delete().eq('id', c.id);
+  if (error) { showToast(error.message,'error'); btnLoading(btn, false,'Delete'); return; }
+  await recalcBill(c.bill_id);
+  btnLoading(btn, false,'Delete');
+  closeModal('del-col-modal');
+  showToast('Collection deleted & bill recalculated','success');
+  await loadDaily();
+}
 </script>
+
+<!-- Edit Collection Modal -->
+<div class="modal-overlay" id="edit-col-modal" onclick="if(event.target===this)closeModal('edit-col-modal')">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <span class="modal-title">✏️ Edit Collection</span>
+      <button class="modal-close" onclick="closeModal('edit-col-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="ec-store" style="font-size:14px;font-weight:700;color:var(--accent);margin-bottom:16px"></p>
+      <div class="form-group">
+        <label class="form-label">Amount Collected *</label>
+        <div class="input-with-prefix">
+          <span class="input-prefix">₹</span>
+          <input id="ec-amt" type="number" min="1" step="0.01"/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Discount</label>
+        <div class="input-with-prefix">
+          <span class="input-prefix">₹</span>
+          <input id="ec-disc" type="number" min="0" step="0.01" placeholder="0"/>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-md" onclick="closeModal('edit-col-modal')">Cancel</button>
+      <button class="btn btn-primary btn-md" id="ec-save-btn" onclick="saveEditCol()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Collection Modal -->
+<div class="modal-overlay" id="del-col-modal" onclick="if(event.target===this)closeModal('del-col-modal')">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <span class="modal-title">🗑️ Delete Collection?</span>
+      <button class="modal-close" onclick="closeModal('del-col-modal')">✕</button>
+    </div>
+    <div class="modal-body" style="text-align:center;padding:24px 16px">
+      <p id="dc-store" style="font-size:14px;color:var(--text-muted);margin-bottom:8px"></p>
+      <p id="dc-amt" style="font-size:28px;font-weight:900;color:var(--danger);margin-bottom:12px"></p>
+      <p style="font-size:13px;color:var(--text-muted)">Bill balance will be recalculated. If the bill was cleared, it will go back to partial/pending.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-md" onclick="closeModal('del-col-modal')">Cancel</button>
+      <button class="btn btn-md" id="dc-del-btn" onclick="confirmDelCol()" style="background:var(--danger);color:#fff">Delete</button>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>
