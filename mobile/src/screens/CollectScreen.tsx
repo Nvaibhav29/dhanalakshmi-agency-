@@ -125,10 +125,7 @@ export default function CollectScreen() {
     const amt = parseFloat(amount);
     if (isNaN(amt) || amt <= 0) { Alert.alert('Error', 'Enter a valid amount'); return; }
     if (amt > selectedBill.balance) {
-      Alert.alert('Warning', `Amount ₹${amt} exceeds bill balance ₹${selectedBill.balance}. Continue?`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Continue', onPress: () => doSave(amt) },
-      ]);
+      Alert.alert('❌ Amount Too High', `You entered ₹${amt.toLocaleString('en-IN')} but bill balance is only ₹${selectedBill.balance.toLocaleString('en-IN')}.\n\nPlease enter ₹${selectedBill.balance.toLocaleString('en-IN')} or less.`);
       return;
     }
     doSave(amt);
