@@ -1,18 +1,18 @@
-# 🏪 CollectPro — Distributor Collection Management System
+#  CollectPro — Distributor Collection Management System
 
 A live, hosted web app for managing distributor store bills and daily collections.  
 **Owner and Employee can access from anywhere — phone or PC.**
 
 ---
 
-## 📦 Tech Stack (All Free)
+##  Tech Stack (All Free)
 - **Frontend**: HTML + CSS + Vanilla JS
 - **Database + Auth**: Supabase (PostgreSQL + Realtime)
 - **Hosting**: Netlify (live URL)
 
 ---
 
-## 🚀 Setup Guide (Do This Once)
+##  Setup Guide (Do This Once)
 
 ### Step 1 — Create Supabase Project
 1. Go to [supabase.com](https://supabase.com) → Sign up free → **New Project**
@@ -261,7 +261,7 @@ Share the live URL with your owner and employee — they just open it in any bro
 
 ---
 
-## 👤 Roles
+##  Roles
 
 | Role | Permissions |
 |---|---|
@@ -270,7 +270,7 @@ Share the live URL with your owner and employee — they just open it in any bro
 
 ---
 
-## 🔄 How It Works
+##  How It Works
 
 ```
 Owner adds Store → Owner adds Bill → Employee visits store
@@ -282,7 +282,7 @@ Owner adds Store → Owner adds Bill → Employee visits store
 
 ---
 
-## 📁 File Structure
+##  File Structure
 
 ```
 col_proj/
@@ -308,11 +308,11 @@ col_proj/
 
 ---
 
-## 📱 Mobile Friendly
+##  Mobile Friendly
 Fully responsive — employees can use it on Android/iPhone in the field.
 
 ---
 
-## ❓ Links
+##  Links
 - Supabase: https://supabase.com/docs
 - Netlify: https://docs.netlify.com
